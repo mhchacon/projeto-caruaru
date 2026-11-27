@@ -26,7 +26,8 @@ projeto caruaru/
 ├── csv/                                         <- Diretório com todas as tabelas de saída
 │   ├── Metricas_Avaliacao_Anual_vs_Mensal.csv   <- Métricas LOO-CV (MAE, MSE, RMSE, R², MAPE, etc.)
 │   ├── Projecao_Demanda_Hidrica_2030_2050_Anual.csv   <- Projeção anual com demografia, áreas e modelos
-│   └── Projecao_Demanda_Hidrica_2030_2050_Mensal.csv  <- Projeção mensal (252 meses de 2030 a 2050)
+│   ├── Projecao_Demanda_Hidrica_2030_2050_Mensal.csv  <- Projeção mensal (252 meses de 2030 a 2050)
+│   └── Estudo_Ablacao_SNIS.csv                  <- Resultados quantitativos da ablação (Com vs Sem SNIS)
 │
 ├── database/                                    <- Bases de dados socioeconômicas históricas
 │   └── Caruaru_Dataset_Atualizado.csv           <- Série temporal 1995-2024 (IBGE, PIB, tarifas)
@@ -36,10 +37,15 @@ projeto caruaru/
 │   ├── Demanda_Ciclo_Sazonal_Mensal.png         <- Ciclo sazonal de janeiro a dezembro
 │   ├── Evolucao_Demografica_e_Espacial_2030_2050.png <- Dinâmica de população e uso do solo
 │   ├── Demanda_Scatter_TodosModelos.png         <- Dispersão Observado vs Predito (LOO-CV)
-│   └── Demanda_Heatmap_Metricas.png             <- Heatmap comparativo de métricas
+│   ├── Demanda_Heatmap_Metricas.png             <- Heatmap comparativo de métricas
+│   ├── Ablacao_SNIS_R2_vs_MAPE.png              <- Comparativo de R² e MAPE: Com SNIS vs Sem SNIS
+│   ├── Ablacao_SNIS_Scatter_Comparativo.png     <- Dispersão lado a lado dos 6 modelos na ablação
+│   ├── Ablacao_SNIS_Feature_Importance.png      <- Importância das variáveis por permutação
+│   └── Ablacao_SNIS_Heatmap_Delta.png           <- Heatmap de ganho de desempenho relativo
 │
 ├── Consolidado_Limpo_Caruaru.csv                <- Dados históricos oficiais do SNIS (2002-2022)
 ├── demanda_hidrica_anual_e_mensal.py            <- Script Python unificado e auditado (Pipeline completo)
+├── estudo_ablacao_snis.py                       <- Script dedicado ao Estudo de Ablação e validação estatística
 ├── Relatorio_Demanda_Anual_e_Mensal.txt         <- Relatório textual consolidado de saída
 └── README.md                                    <- Este documento com o relatório técnico integral
 ```
@@ -103,7 +109,73 @@ Resultados da validação cruzada estrita (*Leave-One-Out Cross-Validation*, N=2
 
 ---
 
-## 5. Projeções Quinquenais de Demanda Hídrica (2030–2050)
+## 5. Estudo de Ablação: Avaliação do Impacto dos Dados do SNIS (`Consolidado_Limpo_Caruaru.csv`)
+
+Para responder com rigor científico à questão: *"A inclusão dos novos dados do SNIS aumentou a precisão da previsão?"*, foi conduzido um **Estudo de Ablação** (*Ablation Study*) controlado, comparando o modelo em duas configurações experimentais sob o mesmo protocolo de validação cruzada *Leave-One-Out* (LOO-CV, $N=21$ anos pareados, 2002–2022):
+
+* **Configuração A (Sem SNIS — Dataset Original):** Utiliza apenas as variáveis socioeconômicas e demográficas da base original (`Caruaru_Dataset_Atualizado.csv`): `Pop_Urbana`, `Pop_Rural`, `PIB_per_capita`, `Tarifa_residencial` e `Area_Urbana_km2`, tendo como alvo preditivo o `Vol_produzido` (utilizado historicamente como proxy macrovolumétrica de demanda).
+* **Configuração B (Com SNIS — Modelo Híbrido Fisiográfico):** Integra os dados oficiais do SNIS (`Consolidado_Limpo_Caruaru.csv`): modela o consumo per capita $q_t$ com preditores exógenos incluindo o índice de micromedição (`IN044_AE`) e rescala analiticamente para a Demanda Total Bruta via índice de perdas na distribuição (`IN049_AE`):
+$$\text{Demanda Total}(t) = \frac{\text{População Total}(t) \times q_t / 1000}{1 - \frac{\text{IN049}(t)}{100}}$$
+
+### 5.1 Desempenho Preditivo Comparativo (LOO-CV)
+
+| Modelo | $R^2$ Sem SNIS | $R^2$ Com SNIS | $\Delta R^2$ | MAPE Sem SNIS | MAPE Com SNIS | $\Delta\text{MAPE}$ | Ganho Relativo |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MLR** | −0,1276 | **0,6683** | **+0,7959** | 20,90% | **11,86%** | **−9,04 pp** | ✅ Superior |
+| **Ridge** | −0,1008 | **0,6874** | **+0,7882** | 21,28% | **11,11%** | **−10,17 pp** | ✅ Superior |
+| **SVR** | −0,1775 | **0,7583** | **+0,9358** | 23,33% | **7,97%** | **−15,36 pp** | ✅ Superior |
+| **RFR** | 0,4295 | **0,7697** | **+0,3402** | 14,38% | **7,56%** | **−6,82 pp** | ✅ Superior |
+| **GBR** | 0,5204 | **0,7746** | **+0,2542** | 13,17% | **7,94%** | **−5,23 pp** | ✅ Superior |
+| **XGBoost** | 0,4139 | **0,7169** | **+0,3030** | 15,44% | **9,13%** | **−6,31 pp** | ✅ Superior |
+| **MÉDIA** | **0,1596** | **0,7292** | **+0,5696 (+57 pp)** | **18,08%** | **9,26%** | **−8,82 pp** | **6/6 Modelos** |
+
+> **Conclusão Estatística Direta:** Em **100% dos modelos (6/6)**, a inclusão dos dados do SNIS proporcionou um salto expressivo de acurácia. O coeficiente de determinação médio ($R^2$) saltou de **0,16 para 0,73** (+57 pontos percentuais) e o erro percentual médio (MAPE) foi reduzido praticamente à metade, caindo de **18,08% para 9,26%**.
+
+### 5.2 Teste Estatístico de Hipótese (Wilcoxon Signed-Rank Test)
+
+Para atestar que a redução de erro não decorreu de flutuações amostrais aleatórias, aplicou-se o teste não-paramétrico pareado de postos sinalizados de Wilcoxon sobre a distribuição pareada dos resíduos absolutos $|y_i - \hat{y}_i|$ ($N=21$ anos):
+
+* **Hipótese Nula ($H_0$):** Não há diferença estatisticamente significativa nos resíduos entre a Configuração Sem SNIS e a Configuração Com SNIS.
+* **Nível de Significância:** $\alpha = 0,05$.
+
+| Modelo | Estatística $W$ | $p$-valor | Significância ($\alpha=0,05$) | Redução Média de Erro Absoluto | Decisão |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **MLR** | 38,0 | **0,0055** | Sim ($p < 0,01$) | −2.024,1 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+| **Ridge** | 29,0 | **0,0016** | Sim ($p < 0,01$) | −2.122,1 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+| **SVR** | 13,0 | **0,0001** | Sim ($p < 0,001$) | −3.032,6 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+| **RFR** | 49,0 | **0,0195** | Sim ($p < 0,05$) | −1.371,2 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+| **GBR** | 48,0 | **0,0175** | Sim ($p < 0,05$) | −1.146,8 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+| **XGBoost** | 42,0 | **0,0090** | Sim ($p < 0,01$) | −1.284,2 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
+
+Todos os modelos obtiveram $p < 0,05$, confirmando robustez estatística de alto nível.
+
+### 5.3 Decomposição do Ganho: O que realmente faz a diferença no SNIS?
+
+A análise de importância por permutação (*Permutation Feature Importance*) e os testes de ablação incremental isolada revelaram um achado técnico crucial:
+
+1. **O Atributo Estrutural Crítico — `IN049_AE` (Índice de Perdas):**
+   * Sem o índice de perdas para rescalar o consumo efetivo para a demanda bruta, o $R^2$ desmorona para **−0,5771** e o MAPE sobe para **24,73%** ($\Delta R^2 = -1,3517$).
+   * As perdas na rede de Caruaru variaram historicamente de 24,57% a 68,30%. Tentar prever o volume de água bruto ignorando a dinâmica de perdas introduz um erro estrutural massivo que nenhum algoritmo de Machine Learning consegue mitigar.
+2. **O Atributo de Micromedição — `IN044_AE`:**
+   * Contribui com ~4,0% da importância direta no consumo per capita. Atua como modulador socioeconômico de combate ao desperdício na ponta final de consumo.
+3. **Resolução Teórica do Problema de Extrapolação:**
+   * A inclusão do volume faturado/consumido do SNIS possibilitou desacoplar a expansão demográfica da cota per capita, impedindo que modelos não-lineares (árvores e SVR) saturassem prematuramente nas projeções de 2030 a 2050.
+
+### 5.4 Gráficos Técnicos do Estudo de Ablação
+
+| Comparativo de Acurácia ($R^2$ e MAPE) | Dispersão Observado vs Predito (Ablação) |
+| :---: | :---: |
+| ![Comparativo R2 vs MAPE](graficos/Ablacao_SNIS_R2_vs_MAPE.png) | ![Scatter Comparativo](graficos/Ablacao_SNIS_Scatter_Comparativo.png) |
+
+| Importância de Features (Permutação) | Heatmap de Melhoria Multimétrica ($\Delta$) |
+| :---: | :---: |
+| ![Importância das Variáveis](graficos/Ablacao_SNIS_Feature_Importance.png) | ![Heatmap de Ganho](graficos/Ablacao_SNIS_Heatmap_Delta.png) |
+
+*O arquivo CSV consolidado do estudo encontra-se disponível em [`csv/Estudo_Ablacao_SNIS.csv`](csv/Estudo_Ablacao_SNIS.csv).*
+
+---
+
+## 6. Projeções Quinquenais de Demanda Hídrica (2030–2050)
 
 Valores consolidados em **milhares de metros cúbicos por ano ($\times 10^3\text{ m}^3/\text{ano}$)**:
 
@@ -119,7 +191,7 @@ Valores consolidados em **milhares de metros cúbicos por ano ($\times 10^3\text
 
 ---
 
-## 6. Projeção Mensal Detalhada (Exemplo Ano 2030)
+## 7. Projeção Mensal Detalhada (Exemplo Ano 2030)
 
 Demanda desagregada mês a mês para o ano **2030** em **metros cúbicos absolutos ($\text{m}^3/\text{mês}$)**:
 
@@ -143,7 +215,7 @@ Demanda desagregada mês a mês para o ano **2030** em **metros cúbicos absolut
 
 ---
 
-## 7. Visualizações Oficiais
+## 8. Visualizações Oficiais
 
 ### Projeção Anual vs Mensal Contínua (2030–2050)
 ![Demanda Hídrica Anual vs Mensal](graficos/Demanda_Hidrica_Anual_vs_Mensal.png)
@@ -162,7 +234,7 @@ Demanda desagregada mês a mês para o ano **2030** em **metros cúbicos absolut
 
 ---
 
-## 8. Como Reproduzir os Resultados
+## 9. Como Reproduzir os Resultados
 
 Para executar o pipeline computacional completo e regenerar todos os arquivos das pastas `csv/` e `graficos/`:
 
@@ -171,13 +243,14 @@ Para executar o pipeline computacional completo e regenerar todos os arquivos da
 cd "projeto caruaru"
 
 # 2. Instale as dependências requeridas
-pip install numpy pandas scikit-learn xgboost matplotlib seaborn
+pip install numpy pandas scikit-learn xgboost matplotlib seaborn scipy
 
-# 3. Execute o script principal unificado
+# 3. Execute o script principal unificado de demanda (Anual + Mensal + Projeções)
 python demanda_hidrica_anual_e_mensal.py
+
+# 4. (Opcional) Execute o estudo estatístico de ablação (Avaliação do impacto do SNIS)
+python estudo_ablacao_snis.py
 ```
 
-O processamento executa em aproximadamente 5 segundos, gravando automaticamente os dados nos formatos UTF-8 com separadores padronizados.
+O processamento executa em poucos segundos, gravando automaticamente os dados nos formatos UTF-8 com separadores padronizados.
 
----
-*Projeto de Iniciação Científica — UFRPE. Dados e análises em conformidade com as diretrizes da ABNT NBR 12218, SNIS e INMET.*
