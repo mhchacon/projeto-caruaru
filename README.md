@@ -1,78 +1,128 @@
-# MODELAGEM E PROJEÇÃO DE DEMANDA HÍDRICA COM PERDAS — CARUARU/PE (2030–2050)
-## Iniciação Científica — Universidade Federal Rural de Pernambuco (UFRPE)
+# MODELAGEM E PROJECAO DE DEMANDA HIDRICA COM PERDAS - CARUARU/PE (2030-2050)
+## Iniciacao Cientifica - Universidade Federal Rural de Pernambuco (UFRPE)
 **Autora:** Mariana  
-**Área:** Ciência de Dados aplicada a Recursos Hídricos e Saneamento  
-**Data:** Novembro de 2026  
+**Area:** Ciencia de Dados aplicada a Recursos Hidricos e Saneamento  
+**Data:** Dezembro de 2026  
 
 ---
 
-## 1. Visão Geral do Projeto
+## 1. Visao Geral do Projeto
 
-Este repositório contém o modelo computacional preditivo e a base analítica para a projeção de **Demanda Hídrica Total Bruta** do município de **Caruaru – PE** no horizonte de **2030 a 2050**, integrando:
-1. **Modelagem Preditiva Multialgorítmica**: Avaliação e calibração de 6 modelos de Machine Learning (MLR, Ridge, SVR, RFR, GBR, XGBoost) por validação cruzada *Leave-One-Out* (LOO-CV).
-2. **Integração do Índice de Perdas na Distribuição (IN049)**: Volume de água necessário na entrada do sistema de distribuição corrigido pelo índice oficial do SNIS e ajustado às metas do Marco Legal do Saneamento (Lei nº 14.026/2020).
-3. **Dinâmica Demográfica e Territorial**: Balanço espacial contínuo preservando os $920,611\text{ km}^2$ do município de Caruaru com projeções de **População Urbana, População Rural, Área Urbana e Área Rural** ($\text{km}^2$ e $\text{m}^2$).
-4. **Desagregação Sazonal Climática em Escala Mensal**: Transposição de 2030 a 2050 (252 meses contínuos) através do **Índice de Demanda Hídrica (IDH)** empírico baseado nas normais climatológicas do INMET (Estação A341 / 82900).
+Este repositorio apresenta a modelagem preditiva e a base analitica que desenvolvi para projetar a **Demanda Hidrica Total Bruta** do municipio de **Caruaru - PE** no horizonte de **2030 a 2050**. Nesta atualizacao, incorporei os novos indicadores operacionais mensais de **2022 a 2026** ([Indicadores-Caruaru (1).xlsx](Indicadores-Caruaru%20(1).xlsx)) sem excluir nenhum registro da serie historica anterior (`1995-2024`), abrangendo:
+
+1. **Base Historica Unificada (`2002-2026`, N=25 anos)**: Integracao integral dos dados socioeconomicos (`1995-2026`), da serie oficial do SNIS (`2002-2022`) e dos 56 registros mensais operacionais de abastecimento (`Jan/2022 a Ago/2026`).
+2. **Modelagem Preditiva Multialgoritmica**: Calibracao e avaliacao de 6 modelos de Machine Learning (`MLR`, `Ridge`, `SVR`, `RFR`, `GBR` e `XGBoost`) por validacao cruzada *Leave-One-Out* (`LOO-CV`).
+3. **Incorporacao do Indice de Perdas na Distribuicao (`IN049`)**: Conversao do consumo efetivo em demanda bruta na entrada da rede considerando a evolucao historica das perdas e as metas do Marco Legal do Saneamento (Lei no 14.026/2020).
+4. **Dinamica Demografica e Territorial**: Balanco espacial preservando os $920,611\text{ km}^2$ do municipio de Caruaru com projecoes anuais de **Populacao Urbana, Populacao Rural, Area Urbana e Area Rural** ($\text{km}^2$ e $\text{m}^2$).
+5. **Desagregacao Mensal e Validacao Empirica**: Projecao mensal para `2030-2050` (252 meses) por meio do **Indice de Demanda Hidrica** climatologico (INMET, Estacao A341 / 82900) e validacao direta contra os volumes mensais reais observados entre `2023 e 2026`.
 
 ---
 
-## 2. Estrutura do Repositório
-
-O projeto foi estruturado de forma limpa e modular:
+## 2. Estrutura do Repositorio
 
 ```text
-projeto caruaru/
-│
-├── csv/                                         <- Diretório com todas as tabelas de saída
-│   ├── Metricas_Avaliacao_Anual_vs_Mensal.csv   <- Métricas LOO-CV (MAE, MSE, RMSE, R², MAPE, etc.)
-│   ├── Projecao_Demanda_Hidrica_2030_2050_Anual.csv   <- Projeção anual com demografia, áreas e modelos
-│   ├── Projecao_Demanda_Hidrica_2030_2050_Mensal.csv  <- Projeção mensal (252 meses de 2030 a 2050)
-│   └── Estudo_Ablacao_SNIS.csv                  <- Resultados quantitativos da ablação (Com vs Sem SNIS)
-│
-├── database/                                    <- Bases de dados socioeconômicas históricas
-│   └── Caruaru_Dataset_Atualizado.csv           <- Série temporal 1995-2024 (IBGE, PIB, tarifas)
-│
-├── graficos/                                    <- Gráficos técnicos em alta resolução
-│   ├── Demanda_Hidrica_Anual_vs_Mensal.png      <- Painel comparativo Anual vs Mensal (2030-2050)
-│   ├── Demanda_Ciclo_Sazonal_Mensal.png         <- Ciclo sazonal de janeiro a dezembro
-│   ├── Evolucao_Demografica_e_Espacial_2030_2050.png <- Dinâmica de população e uso do solo
-│   ├── Demanda_Scatter_TodosModelos.png         <- Dispersão Observado vs Predito (LOO-CV)
-│   ├── Demanda_Heatmap_Metricas.png             <- Heatmap comparativo de métricas
-│   ├── Ablacao_SNIS_R2_vs_MAPE.png              <- Comparativo de R² e MAPE: Com SNIS vs Sem SNIS
-│   ├── Ablacao_SNIS_Scatter_Comparativo.png     <- Dispersão lado a lado dos 6 modelos na ablação
-│   ├── Ablacao_SNIS_Feature_Importance.png      <- Importância das variáveis por permutação
-│   └── Ablacao_SNIS_Heatmap_Delta.png           <- Heatmap de ganho de desempenho relativo
-│
-├── Consolidado_Limpo_Caruaru.csv                <- Dados históricos oficiais do SNIS (2002-2022)
-├── demanda_hidrica_anual_e_mensal.py            <- Script Python unificado e auditado (Pipeline completo)
-├── estudo_ablacao_snis.py                       <- Script dedicado ao Estudo de Ablação e validação estatística
-├── Relatorio_Demanda_Anual_e_Mensal.txt         <- Relatório textual consolidado de saída
-└── README.md                                    <- Este documento com o relatório técnico integral
+projeto-caruaru/
+|
+|-- csv/
+|   |-- Metricas_Avaliacao_Anual_vs_Mensal.csv          <- Metricas LOO-CV (N=25 anos, 2002-2026)
+|   |-- Projecao_Demanda_Hidrica_2030_2050_Anual.csv    <- Projecao anual (2030-2050)
+|   |-- Projecao_Demanda_Hidrica_2030_2050_Mensal.csv   <- Projecao mensal (252 meses)
+|   |-- Validacao_Mensal_Observada_2023_2026.csv        <- Validacao contra serie mensal real
+|   |-- Estudo_Ablacao_SNIS.csv                         <- Resultados do estudo de ablacao
+|
+|-- database/
+|   |-- Caruaru_Dataset_Atualizado.csv                  <- Base unificada (1995-2026)
+|   |-- Indicadores_Caruaru_Mensal_2022_2026.csv        <- 56 registros mensais (202201-202608)
+|   |-- Indicadores_Caruaru_Anual_2022_2026.csv         <- Consolidado anual (2022-2026)
+|   |-- integrar_indicadores.py                         <- Script de integracao da base
+|
+|-- graficos/
+|   |-- Demanda_Hidrica_Anual_vs_Mensal.png
+|   |-- Demanda_Ciclo_Sazonal_Mensal.png
+|   |-- Evolucao_Demografica_e_Espacial_2030_2050.png
+|   |-- Demanda_Scatter_TodosModelos.png
+|   |-- Demanda_Heatmap_Metricas.png
+|   |-- Ablacao_SNIS_R2_vs_MAPE.png
+|   |-- Ablacao_SNIS_Scatter_Comparativo.png
+|   |-- Ablacao_SNIS_Feature_Importance.png
+|   |-- Ablacao_SNIS_Heatmap_Delta.png
+|
+|-- Consolidado_Limpo_Caruaru.csv                       <- Serie historica oficial do SNIS (1995-2022)
+|-- Indicadores-Caruaru (1).xlsx                        <- Planilha operacional mensal (202201-202608)
+|-- demanda_hidrica_anual_e_mensal.py                   <- Pipeline principal de modelagem e projecao
+|-- estudo_ablacao_snis.py                              <- Estudo de ablacao e testes estatisticos
+|-- Relatorio_Demanda_Anual_e_Mensal.txt                <- Relatorio tecnico consolidado
+|-- README.md                                           <- Documentacao do projeto
 ```
 
 ---
 
-## 3. Fundamentação Matemática e Metodologia
+## 3. O que Mudou com os Novos Dados (`2022-2026`): Comparacao Antes vs. Depois
 
-### 3.1 Demanda Hídrica Bruta Total e Resolução de *Target Leakage*
-A demanda total na entrada da rede distribuidora é expressa por:
-$$\text{Demanda Total}(t) = \frac{\text{Consumo Efetivo}(t)}{1 - \frac{\text{Perdas}(t)}{100}} = \frac{\text{População Total}(t) \times q_t / 1000}{1 - \frac{\text{IN049}(t)}{100}}$$
+### 3.1 Expansao e Enriquecimento da Base de Dados
+* **Preservacao integral do historico anterior:** Todos os valores existentes de `1995 a 2024` em `Caruaru_Dataset_Atualizado.csv` e de `1995 a 2022` em `Consolidado_Limpo_Caruaru.csv` foram mantidos intactos.
+* **Novos anos e variaveis operacionais:** Foram adicionados os anos de `2025` e `2026` e 16 novas colunas operacionais de `2022 a 2026` (volume consumido operacional, medido e nao medido, consumo proprio, hidrante, estouro de consumo, ligacoes ligadas, cortadas, suprimidas, potenciais, factiveis, medidas, nao medidas, indice de micromedicao operacional e taxa de corte).
+* **Preenchimento de lacunas sem sobrescrita:** Em `2023` e `2024`, `Vol_micromedido` estava vazio na base original e passou a contar com os volumes medidos reais (`16.108,08` e `16.297,08` mil $\text{m}^3$). Em `2022`, os valores oficiais do SNIS (`20.325,83` mil $\text{m}^3$ consumidos e `24,57%` de perdas) foram preservados na modelagem, enquanto os indicadores operacionais passaram a compor as novas colunas da base.
+* **Anualizacao sazonal de 2026:** Como a planilha vai ate agosto de 2026 (`13.318,52` mil $\text{m}^3$ em 8 meses), apliquei o fator sazonal empirico medio dos anos completos `2023-2025` (razao `Jan-Dez / Jan-Ago = 1,52788`), obtendo `20.349,10` mil $\text{m}^3$ anualizados.
+* **Continuidade das variaveis exogenas:** Para os anos `2023-2026`, `Pop_Urbana` de 2023 foi interpolada linearmente entre 2022 e 2024 (`359.659` hab.), `Pop_Total`, `Pop_Urbana`, `PIB_per_capita` e `Area_urbanizada` em `2025-2026` seguiram extrapolacao linear ancorada em `2024`, e `Idx_Perdas` de `2023-2026` acompanhou a tendencia historica observada do SNIS (`2002-2022`).
+* **Janela de treinamento ampliada:** Os 6 modelos passaram de **21 anos (`2002-2022`)** para **25 anos (`2002-2026`)**, e o horizonte de projecao passou a iniciar imediatamente apos 2026 (`2027-2050`), mantendo o recorte oficial de analise em `2030-2050`.
 
-* **Auditoria Sênior:** Na versão preliminar, o atributo `Vol_per_capita` era inserido como preditor de demanda. Como a demanda é proporcional a esse mesmo valor, a regressão linear aprendia uma identidade matemática espúria (*target leakage*). A formulação atual modela diretamente a **intensidade de consumo per capita** $q_t$ ($\text{m}^3/\text{hab/ano}$) a partir de preditores exógenos (PIB per capita, tarifa, micromedição e área urbana) e rescala analiticamente por conservação de massa.
-* **Prevenção da Saturação de Árvores:** Modelos baseados em árvores (RFR, GBR, XGBoost) e SVR-RBF operam dentro do domínio físico estacionário de consumo humano ($80 \le q \le 160\text{ L/hab/dia}$), impedindo o achatamento artificial em reta das projeções futuras.
+### 3.2 Comparacao de Desempenho dos Modelos (`LOO-CV` Anual): Base Anterior vs. Base Atualizada
 
-### 3.2 Desagregação Sazonal Climática — Índice de Demanda Hídrica (IDH)
-O consumo mensal é modulado pelo binômio calor e estiagem a partir da climatologia de Caruaru-PE:
-$$\text{IDH}_m = 0,55 \times T_{\text{norm},m} + 0,45 \times (1 - P_{\text{norm},m})$$
-$$\text{Peso}_m = \frac{\text{IDH}_m}{\sum_{k=1}^{12} \text{IDH}_k}, \quad \sum_{m=1}^{12} \text{Peso}_m = 1,000000$$
+| Modelo | $R^2$ Anterior (`2002-2022`, N=21) | $R^2$ Atualizado (`2002-2026`, N=25) | $\Delta R^2$ | MAPE Anterior (%) | MAPE Atualizado (%) | $\Delta\text{MAPE}$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MLR** | 0,6683 | **0,7028** | **+0,0345** | 11,86% | **8,50%** | **-3,36 pp** |
+| **Ridge** | 0,6874 | **0,7215** | **+0,0341** | 11,11% | **8,94%** | **-2,17 pp** |
+| **SVR** | 0,7583 | **0,8583** | **+0,1000** | 7,97% | **5,64%** | **-2,33 pp** |
+| **RFR** | 0,7697 | **0,8592** | **+0,0895** | 7,56% | **6,38%** | **-1,18 pp** |
+| **GBR** | 0,7746 | **0,8540** | **+0,0794** | 7,94% | **6,71%** | **-1,23 pp** |
+| **XGBoost** | 0,7169 | **0,7977** | **+0,0808** | 9,13% | **7,95%** | **-1,18 pp** |
+| **MEDIA (6 modelos)** | **0,7292** | **0,7989** | **+0,0697** | **9,26%** | **7,35%** | **-1,91 pp** |
+
+* **Ganho generalizado:** Todos os 6 modelos melhoraram simultaneamente tanto em $R^2$ quanto em MAPE. Os modelos nao lineares tiveram os maiores saltos: o `RFR` passou a liderar em $R^2$ (**0,8592**, antes `0,7697`), e o `SVR` atingiu o menor erro percentual medio (**5,64%**, antes `7,97%`).
+* **Estudo de ablacao atualizado:** Na comparacao entre a Configuracao A (sem SNIS) e a Configuracao B (com SNIS + indicadores `2022-2026`), o $R^2$ medio saltou de `0,1382` para `0,7989` (`+66,08 pp`) e o MAPE medio caiu de `18,45%` para `7,35%` (`-11,10 pp`), contra ganho anterior de `+56,96 pp` em $R^2$ e `-8,82 pp` em MAPE.
+
+### 3.3 Comparacao das Projecoes Quinquenais (`2030-2050`, Media Ensemble)
+
+| Ano | Media Ensemble Anterior ($\times 10^3\text{ m}^3$) | Media Ensemble Atualizada ($\times 10^3\text{ m}^3$) | Diferenca Relativa | Pop. Total Anterior | Pop. Total Atualizada |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **2030** | 23.997,6 | **25.153,1** | **+4,82%** | 430.418 | **434.890** |
+| **2035** | 23.704,0 | **25.208,2** | **+6,35%** | 460.429 | **465.977** |
+| **2040** | 25.720,6 | **27.573,9** | **+7,21%** | 490.440 | **497.064** |
+| **2045** | 27.737,1 | **30.150,9** | **+8,70%** | 520.451 | **528.151** |
+| **2050** | 29.753,6 | **32.850,5** | **+10,41%** | 550.462 | **559.238** |
+
+**Por que a projecao subiu entre 4,8% e 10,4%?**  
+Os novos dados de `2023 a 2026` confirmaram a consolidacao de um patamar de consumo mais elevado (`18.936,9` a `20.349,1` mil $\text{m}^3/\text{ano}$), acima da media historica de `2002-2020`, alem de incorporarem a revisao demografica mais recente (`402.290` habitantes em 2024 e tendencia ate `414.501` em 2026). Isso deslocou para cima tanto a intensidade de consumo per capita estimada quanto a base populacional projetada ate 2050.
+
+### 3.4 Nova Descoberta na Validacao Mensal Real (`2023-2026`)
+Antes desta atualizacao, a serie mensal historica era avaliada apenas por desagregacao sintetica. Com os dados mensais reais da planilha (`44` meses entre janeiro de 2023 e agosto de 2026), foi possivel validar diretamente os modelos contra o consumo faturado real mes a mes:
+* Usando os **pesos sazonais empiricos (`2023-2025`)**, onde o consumo real varia de `7,80%` (julho) a `9,13%` (dezembro), o MAPE mensal observado ficou entre **2,90% (`MLR`)** e **4,75% (`Ridge`)**.
+* Usando exclusivamente os pesos climaticos do **Indice de Demanda Hidrica** (que atribuem `0,57%` a julho e `14,19%` a novembro), o erro frente ao consumo urbano medido real sobe para **44,40% a 47,51%**, pois a demanda residencial e comercial urbana mantem um piso operacional elevado mesmo nos meses frios e chuvosos. Mantive os pesos do **Indice de Demanda Hidrica** na projecao mensal `2030-2050` para preservar a consistencia metodologica climatica do estudo e registrei a validacao empirica em [`csv/Validacao_Mensal_Observada_2023_2026.csv`](csv/Validacao_Mensal_Observada_2023_2026.csv).
+
+---
+
+## 4. Fundamentacao Matematica e Metodologia
+
+### 4.1 Demanda Hidrica Bruta Total e Modelagem por Intensidade Per Capita
+A demanda total na entrada da rede distribuidora e dada por:
+$$\text{Demanda Total}(t) = \frac{\text{Consumo Efetivo}(t)}{1 - \frac{\text{Perdas}(t)}{100}} = \frac{\text{Populacao Total}(t) \times q_t / 1000}{1 - \frac{\text{IN049}(t)}{100}}$$
+
+* **Eliminacao de *Target Leakage*:** Em vez de utilizar volumes per capita derivados do proprio alvo como entrada, os modelos preveem a intensidade de consumo per capita $q_t$ ($\text{m}^3/\text{hab/ano}$) a partir de preditores exogenos (`PIB_per_capita`, `Tarifa_residencial`, `Idx_Micromedicao`, `Area_Urbana_km2`), reconstruindo a demanda total por conservacao de massa.
+* **Prevencao da Saturacao de Arvores:** Modelos baseados em arvores (`RFR`, `GBR`, `XGBoost`) e `SVR-RBF` operam sobre a cota per capita estacionaria, evitando o achatamento artificial em projecoes futuras quando a populacao cresce de `434,9` mil para `559,2` mil habitantes.
+
+### 4.2 Desagregacao Sazonal Climatica: Indice de Demanda Hidrica
+O consumo mensal projetado e modulado pelo binomio calor e estiagem com base nas normais climatologicas do INMET para Caruaru-PE:
+$$\text{Indice de Demanda Hidrica}_m = 0,55 \times T_{\text{norm},m} + 0,45 \times (1 - P_{\text{norm},m})$$
+$$\text{Peso}_m = \frac{\text{Indice de Demanda Hidrica}_m}{\sum_{k=1}^{12} \text{Indice de Demanda Hidrica}_k}, \quad \sum_{m=1}^{12} \text{Peso}_m = 1,000000$$
 
 $$\text{Demanda Mensal}(ano, m) = \text{Demanda Total}(ano) \times \text{Peso}_m$$
 
-| Mês | Temp. Máx. (°C) | Precipitação (mm) | $T_{\text{norm}}$ | $P_{\text{norm}}$ | IDH | Peso ($\text{Peso}_m$) | Participação |
+| Mes | Temp. Max. (°C) | Precipitacao (mm) | $T_{\text{norm}}$ | $P_{\text{norm}}$ | Indice de Demanda Hidrica | Peso ($\text{Peso}_m$) | Participacao |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Janeiro** | 30,5 | 50,0 | 0,921 | 0,042 | 0,8874 | 0,117137 | **11,71%** |
 | **Fevereiro** | 30,8 | 77,7 | 1,000 | 0,136 | 0,9294 | 0,122682 | **12,27%** |
-| **Março** | 30,7 | 132,7 | 0,974 | 0,323 | 0,7648 | 0,100951 | **10,10%** |
+| **Marco** | 30,7 | 132,7 | 0,974 | 0,323 | 0,7648 | 0,100951 | **10,10%** |
 | **Abril** | 30,0 | 237,3 | 0,789 | 0,678 | 0,5138 | 0,067829 | **6,78%** |
 | **Maio** | 28,8 | 294,9 | 0,474 | 0,873 | 0,4619 | 0,060971 | **6,10%** |
 | **Junho** | 27,6 | 332,5 | 0,158 | 1,000 | 0,0984 | 0,012990 | **1,30%** |
@@ -82,175 +132,149 @@ $$\text{Demanda Mensal}(ano, m) = \text{Demanda Total}(ano) \times \text{Peso}_m
 | **Outubro** | 29,6 | 42,5 | 0,684 | 0,016 | 0,9469 | 0,124994 | **12,50%** |
 | **Novembro** | 30,2 | 37,8 | 0,842 | 0,000 | 1,0750 | 0,141891 | **14,19%** |
 | **Dezembro** | 30,5 | 43,2 | 0,921 | 0,018 | 0,9969 | 0,131588 | **13,16%** |
-| **TOTAL** | — | — | — | — | — | **1,000000** | **100,00%** |
+| **TOTAL** | - | - | - | - | - | **1,000000** | **100,00%** |
 
 ---
 
-## 4. Desempenho dos Modelos Preditivos (LOO-CV)
+## 5. Desempenho dos Modelos Preditivos (`LOO-CV`, `2002-2026`, N=25)
 
-Resultados da validação cruzada estrita (*Leave-One-Out Cross-Validation*, N=21 anos históricos, 2002–2022) via `Pipeline` padronizado:
-
-### Escala Anual vs Escala Mensal Desagregada
+### 5.1 Escala Anual vs. Escala Mensal Desagregada
 
 | Escala | Modelo | MAE | MSE | RMSE | $R^2$ | MAPE (%) | MedAE | MaxError | EV |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Anual** ($\times 10^3\text{ m}^3$) | **GBR** | **1.721,88** | **5.207.303** | **2.281,95** | **0,7746** | **7,94%** | 1.484,59 | 6.827,79 | 0,7760 |
-| **Anual** ($\times 10^3\text{ m}^3$) | **RFR** | **1.699,15** | **5.320.875** | **2.306,70** | **0,7697** | **7,56%** | 945,05 | 7.510,71 | 0,7740 |
-| **Anual** ($\times 10^3\text{ m}^3$) | **SVR** | 1.739,35 | 5.582.690 | 2.362,77 | 0,7583 | 7,97% | 1.051,74 | 6.209,55 | 0,7584 |
-| **Anual** ($\times 10^3\text{ m}^3$) | **XGBoost** | 2.003,48 | 6.538.650 | 2.557,08 | 0,7169 | 9,13% | 1.728,14 | 8.033,76 | 0,7328 |
-| **Anual** ($\times 10^3\text{ m}^3$) | **Ridge** | 2.317,37 | 7.221.599 | 2.687,30 | 0,6874 | 11,11% | 1.887,04 | 6.129,06 | 0,6883 |
-| **Anual** ($\times 10^3\text{ m}^3$) | **MLR** | 2.403,95 | 7.662.858 | 2.768,19 | 0,6683 | 11,86% | 2.466,10 | 5.221,15 | 0,6730 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **GBR** | **143,49** | **46.834** | **216,41** | **0,9621** | **7,94%** | 96,98 | 968,80 | 0,9623 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **RFR** | **141,60** | **47.855** | **218,76** | **0,9612** | **7,56%** | 94,19 | 1.065,70 | 0,9618 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **SVR** | 144,95 | 50.210 | 224,08 | 0,9593 | 7,97% | 88,58 | 881,08 | 0,9593 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **XGBoost** | 166,96 | 58.808 | 242,50 | 0,9524 | 9,13% | 121,02 | 1.139,92 | 0,9544 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **Ridge** | 193,11 | 64.950 | 254,85 | 0,9474 | 11,11% | 152,46 | 869,66 | 0,9475 |
-| **Mensal** ($\times 10^3\text{ m}^3$) | **MLR** | 200,33 | 68.918 | 262,52 | 0,9442 | 11,86% | 146,20 | 740,83 | 0,9448 |
+| **Anual** ($\times 10^3\text{ m}^3$) | **RFR** | 1.424,53 | 3.094.107,65 | **1.759,01** | **0,8592** | 6,38% | 978,61 | 4.170,55 | **0,8593** |
+| **Anual** ($\times 10^3\text{ m}^3$) | **SVR** | **1.279,14** | 3.114.106,49 | 1.764,68 | 0,8583 | **5,64%** | **948,34** | 4.739,56 | **0,8593** |
+| **Anual** ($\times 10^3\text{ m}^3$) | **GBR** | 1.431,77 | 3.208.126,48 | 1.791,12 | 0,8540 | 6,71% | 1.376,25 | **3.928,30** | 0,8542 |
+| **Anual** ($\times 10^3\text{ m}^3$) | **XGBoost** | 1.722,40 | 4.444.976,71 | 2.108,31 | 0,7977 | 7,95% | 1.578,88 | 5.422,93 | 0,8051 |
+| **Anual** ($\times 10^3\text{ m}^3$) | **Ridge** | 1.921,28 | 6.119.252,15 | 2.473,71 | 0,7215 | 8,94% | 1.429,92 | 6.205,31 | 0,7221 |
+| **Anual** ($\times 10^3\text{ m}^3$) | **MLR** | 1.862,20 | 6.531.414,15 | 2.555,66 | 0,7028 | 8,50% | 1.315,37 | 7.799,32 | 0,7034 |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **RFR** | 118,71 | 27.827,89 | **166,82** | **0,9784** | 6,38% | 87,58 | 591,76 | **0,9784** |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **SVR** | **106,60** | 28.007,76 | 167,36 | 0,9783 | **5,64%** | **68,22** | 672,50 | **0,9784** |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **GBR** | 119,31 | 28.853,36 | 169,86 | 0,9776 | 6,71% | 84,15 | **557,39** | 0,9777 |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **XGBoost** | 143,53 | 39.977,38 | 199,94 | 0,9690 | 7,95% | 113,43 | 769,47 | 0,9699 |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **Ridge** | 160,11 | 55.035,54 | 234,60 | 0,9573 | 8,94% | 111,90 | 880,48 | 0,9574 |
+| **Mensal** ($\times 10^3\text{ m}^3$) | **MLR** | 155,18 | 58.742,46 | 242,37 | 0,9545 | 8,50% | 93,33 | 1.106,65 | 0,9545 |
+
+### 5.2 Validacao Direta Contra o Consumo Mensal Real Observado (`2023-2026`, 44 meses)
+
+| Modelo | MAE Empirico ($\times 10^3\text{ m}^3$) | RMSE Empirico ($\times 10^3\text{ m}^3$) | MAPE Empirico (%) | MAPE Indice Climaticamente Ponderado (%) |
+| :--- | :---: | :---: | :---: | :---: |
+| **MLR** | **47,33** | **59,12** | **2,90%** | 46,40% |
+| **XGBoost** | 52,26 | 65,19 | 3,18% | 45,67% |
+| **SVR** | 54,38 | 65,50 | 3,36% | 46,87% |
+| **RFR** | 57,97 | 67,02 | 3,61% | 47,51% |
+| **GBR** | 65,26 | 75,30 | 4,01% | 46,65% |
+| **Ridge** | 78,37 | 93,77 | 4,75% | **44,40%** |
 
 ---
 
-## 5. Estudo de Ablação: Avaliação do Impacto dos Dados do SNIS (`Consolidado_Limpo_Caruaru.csv`)
+## 6. Estudo de Ablacao: Impacto dos Dados SNIS + Indicadores `2022-2026`
 
-Para responder com rigor científico à questão: *"A inclusão dos novos dados do SNIS aumentou a precisão da previsão?"*, foi conduzido um **Estudo de Ablação** (*Ablation Study*) controlado, comparando o modelo em duas configurações experimentais sob o mesmo protocolo de validação cruzada *Leave-One-Out* (LOO-CV, $N=21$ anos pareados, 2002–2022):
+Para verificar quantitativamente o ganho obtido ao integrar o SNIS e os novos indicadores (`2022-2026`), mantive o estudo de ablacao controlado comparando:
+* **Configuracao A (Sem SNIS):** `Pop_Urbana`, `Pop_Rural`, `PIB_per_capita`, `Tarifa_residencial` e `Area_Urbana_km2` prevendo `Vol_produzido` (`N=21` anos, `2002-2022`).
+* **Configuracao B (Com SNIS + Indicadores 2022-2026):** `PIB_per_capita`, `Tarifa_residencial`, `Idx_Micromedicao` e `Area_Urbana_km2` prevendo `Consumo_pc_m3`, rescalonado para a demanda bruta com `Pop_Total` e `Idx_Perdas` (`N=25` anos, `2002-2026`).
 
-* **Configuração A (Sem SNIS — Dataset Original):** Utiliza apenas as variáveis socioeconômicas e demográficas da base original (`Caruaru_Dataset_Atualizado.csv`): `Pop_Urbana`, `Pop_Rural`, `PIB_per_capita`, `Tarifa_residencial` e `Area_Urbana_km2`, tendo como alvo preditivo o `Vol_produzido` (utilizado historicamente como proxy macrovolumétrica de demanda).
-* **Configuração B (Com SNIS — Modelo Híbrido Fisiográfico):** Integra os dados oficiais do SNIS (`Consolidado_Limpo_Caruaru.csv`): modela o consumo per capita $q_t$ com preditores exógenos incluindo o índice de micromedição (`IN044_AE`) e rescala analiticamente para a Demanda Total Bruta via índice de perdas na distribuição (`IN049_AE`):
-$$\text{Demanda Total}(t) = \frac{\text{População Total}(t) \times q_t / 1000}{1 - \frac{\text{IN049}(t)}{100}}$$
+### 6.1 Desempenho Comparativo e Teste de Wilcoxon (`N=21` anos pareados, $\alpha = 0,05$)
 
-### 5.1 Desempenho Preditivo Comparativo (LOO-CV)
+| Modelo | $R^2$ Sem SNIS | $R^2$ Com SNIS + 22-26 | $\Delta R^2$ | MAPE Sem SNIS | MAPE Com SNIS + 22-26 | $\Delta\text{MAPE}$ | Wilcoxon $W$ | $p$-valor |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MLR** | -0,2702 | **0,7028** | **+0,9730** | 22,81% | **8,50%** | **-14,30 pp** | 6,0 | **0,0000** |
+| **Ridge** | -0,1131 | **0,7215** | **+0,8346** | 21,92% | **8,94%** | **-12,98 pp** | 7,0 | **0,0000** |
+| **SVR** | -0,1830 | **0,8583** | **+1,0413** | 23,41% | **5,64%** | **-17,77 pp** | 9,0 | **0,0000** |
+| **RFR** | 0,4403 | **0,8592** | **+0,4189** | 14,38% | **6,38%** | **-8,00 pp** | 33,0 | **0,0029** |
+| **GBR** | 0,5410 | **0,8540** | **+0,3130** | 12,74% | **6,71%** | **-6,03 pp** | 44,0 | **0,0113** |
+| **XGBoost** | 0,4139 | **0,7977** | **+0,3838** | 15,44% | **7,95%** | **-7,49 pp** | 33,0 | **0,0029** |
+| **MEDIA** | **0,1382** | **0,7989** | **+0,6608** | **18,45%** | **7,35%** | **-11,10 pp** | - | **6/6 ($p<0,05$)** |
 
-| Modelo | $R^2$ Sem SNIS | $R^2$ Com SNIS | $\Delta R^2$ | MAPE Sem SNIS | MAPE Com SNIS | $\Delta\text{MAPE}$ | Ganho Relativo |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **MLR** | −0,1276 | **0,6683** | **+0,7959** | 20,90% | **11,86%** | **−9,04 pp** | ✅ Superior |
-| **Ridge** | −0,1008 | **0,6874** | **+0,7882** | 21,28% | **11,11%** | **−10,17 pp** | ✅ Superior |
-| **SVR** | −0,1775 | **0,7583** | **+0,9358** | 23,33% | **7,97%** | **−15,36 pp** | ✅ Superior |
-| **RFR** | 0,4295 | **0,7697** | **+0,3402** | 14,38% | **7,56%** | **−6,82 pp** | ✅ Superior |
-| **GBR** | 0,5204 | **0,7746** | **+0,2542** | 13,17% | **7,94%** | **−5,23 pp** | ✅ Superior |
-| **XGBoost** | 0,4139 | **0,7169** | **+0,3030** | 15,44% | **9,13%** | **−6,31 pp** | ✅ Superior |
-| **MÉDIA** | **0,1596** | **0,7292** | **+0,5696 (+57 pp)** | **18,08%** | **9,26%** | **−8,82 pp** | **6/6 Modelos** |
+### 6.2 Importancia das Variaveis (`RFR`, Configuracao B)
+* **Permutation Importance:** `Tarifa_residencial` (`0,2484`), `PIB_per_capita` (`0,2045`), `Area_Urbana_km2` (`0,1691`) e `Idx_Micromedicao` (`0,0350`, representando `5,3%` da importancia direta).
+* **Papel estrutural do `Idx_Perdas` (`IN049`):** Ao substituir o indice de perdas variavel por uma constante media no rescalonamento, o $R^2$ cai de `0,8592` para `-1,3263` ($\Delta R^2 = -2,1855$) e o MAPE sobe de `6,38%` para `26,95%` (`+20,57 pp`), confirmando que a dinamica de perdas na rede continua sendo o elemento estrutural mais determinante da demanda bruta.
 
-> **Conclusão Estatística Direta:** Em **100% dos modelos (6/6)**, a inclusão dos dados do SNIS proporcionou um salto expressivo de acurácia. O coeficiente de determinação médio ($R^2$) saltou de **0,16 para 0,73** (+57 pontos percentuais) e o erro percentual médio (MAPE) foi reduzido praticamente à metade, caindo de **18,08% para 9,26%**.
+### 6.3 Graficos do Estudo de Ablacao
 
-### 5.2 Teste Estatístico de Hipótese (Wilcoxon Signed-Rank Test)
-
-Para atestar que a redução de erro não decorreu de flutuações amostrais aleatórias, aplicou-se o teste não-paramétrico pareado de postos sinalizados de Wilcoxon sobre a distribuição pareada dos resíduos absolutos $|y_i - \hat{y}_i|$ ($N=21$ anos):
-
-* **Hipótese Nula ($H_0$):** Não há diferença estatisticamente significativa nos resíduos entre a Configuração Sem SNIS e a Configuração Com SNIS.
-* **Nível de Significância:** $\alpha = 0,05$.
-
-| Modelo | Estatística $W$ | $p$-valor | Significância ($\alpha=0,05$) | Redução Média de Erro Absoluto | Decisão |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **MLR** | 38,0 | **0,0055** | Sim ($p < 0,01$) | −2.024,1 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-| **Ridge** | 29,0 | **0,0016** | Sim ($p < 0,01$) | −2.122,1 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-| **SVR** | 13,0 | **0,0001** | Sim ($p < 0,001$) | −3.032,6 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-| **RFR** | 49,0 | **0,0195** | Sim ($p < 0,05$) | −1.371,2 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-| **GBR** | 48,0 | **0,0175** | Sim ($p < 0,05$) | −1.146,8 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-| **XGBoost** | 42,0 | **0,0090** | Sim ($p < 0,01$) | −1.284,2 mil $\text{m}^3$ | Rejeita $H_0$ (Com SNIS superior) |
-
-Todos os modelos obtiveram $p < 0,05$, confirmando robustez estatística de alto nível.
-
-### 5.3 Decomposição do Ganho: O que realmente faz a diferença no SNIS?
-
-A análise de importância por permutação (*Permutation Feature Importance*) e os testes de ablação incremental isolada revelaram um achado técnico crucial:
-
-1. **O Atributo Estrutural Crítico — `IN049_AE` (Índice de Perdas):**
-   * Sem o índice de perdas para rescalar o consumo efetivo para a demanda bruta, o $R^2$ desmorona para **−0,5771** e o MAPE sobe para **24,73%** ($\Delta R^2 = -1,3517$).
-   * As perdas na rede de Caruaru variaram historicamente de 24,57% a 68,30%. Tentar prever o volume de água bruto ignorando a dinâmica de perdas introduz um erro estrutural massivo que nenhum algoritmo de Machine Learning consegue mitigar.
-2. **O Atributo de Micromedição — `IN044_AE`:**
-   * Contribui com ~4,0% da importância direta no consumo per capita. Atua como modulador socioeconômico de combate ao desperdício na ponta final de consumo.
-3. **Resolução Teórica do Problema de Extrapolação:**
-   * A inclusão do volume faturado/consumido do SNIS possibilitou desacoplar a expansão demográfica da cota per capita, impedindo que modelos não-lineares (árvores e SVR) saturassem prematuramente nas projeções de 2030 a 2050.
-
-### 5.4 Gráficos Técnicos do Estudo de Ablação
-
-| Comparativo de Acurácia ($R^2$ e MAPE) | Dispersão Observado vs Predito (Ablação) |
+| Comparativo de Acuracia ($R^2$ e MAPE) | Dispersao Observado vs Predito (Ablacao) |
 | :---: | :---: |
 | ![Comparativo R2 vs MAPE](graficos/Ablacao_SNIS_R2_vs_MAPE.png) | ![Scatter Comparativo](graficos/Ablacao_SNIS_Scatter_Comparativo.png) |
 
-| Importância de Features (Permutação) | Heatmap de Melhoria Multimétrica ($\Delta$) |
+| Importancia de Features (Permutacao) | Heatmap de Melhoria Multimetrica ($\Delta$) |
 | :---: | :---: |
-| ![Importância das Variáveis](graficos/Ablacao_SNIS_Feature_Importance.png) | ![Heatmap de Ganho](graficos/Ablacao_SNIS_Heatmap_Delta.png) |
+| ![Importancia das Variaveis](graficos/Ablacao_SNIS_Feature_Importance.png) | ![Heatmap de Ganho](graficos/Ablacao_SNIS_Heatmap_Delta.png) |
 
-*O arquivo CSV consolidado do estudo encontra-se disponível em [`csv/Estudo_Ablacao_SNIS.csv`](csv/Estudo_Ablacao_SNIS.csv).*
+*Os resultados numericos consolidados estao em [`csv/Estudo_Ablacao_SNIS.csv`](csv/Estudo_Ablacao_SNIS.csv).*
 
 ---
 
-## 6. Projeções Quinquenais de Demanda Hídrica (2030–2050)
+## 7. Projecoes Quinquenais de Demanda Hidrica (`2030-2050`)
 
-Valores consolidados em **milhares de metros cúbicos por ano ($\times 10^3\text{ m}^3/\text{ano}$)**:
+Valores consolidados em **milhares de metros cubicos por ano ($\times 10^3\text{ m}^3/\text{ano}$)**:
 
-| Ano | Pop. Total | Pop. Urbana | Pop. Rural | Área Urbana ($\text{km}^2$) | Área Rural ($\text{km}^2$) | Perdas (%) | MLR | RFR | SVR | GBR | XGBoost | Média Ensemble | Consumo Efetivo | Vol. Perdido |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **2030** | 430.418 | 392.778 | 37.640 | 89,27 | 831,34 | 16,91% | 22.914,7 | 24.668,1 | 22.446,4 | 26.267,0 | 24.655,4 | **23.997,6** | 19.940,5 | 4.057,1 |
-| **2035** | 460.429 | 423.120 | 37.310 | 98,48 | 822,13 | 10,00% | 23.308,8 | 24.363,3 | 20.329,1 | 25.942,5 | 24.350,8 | **23.704,0** | 21.333,6 | 2.370,4 |
-| **2040** | 490.440 | 453.461 | 36.979 | 107,69 | 812,92 | 10,00% | 26.088,6 | 25.980,6 | 21.657,8 | 27.666,2 | 25.967,3 | **25.720,6** | 23.148,5 | 2.572,1 |
-| **2045** | 520.451 | 483.802 | 36.649 | 116,90 | 803,71 | 10,00% | 28.868,3 | 27.598,0 | 22.986,5 | 29.389,9 | 27.583,8 | **27.737,1** | 24.963,4 | 2.773,7 |
-| **2050** | 550.462 | 514.143 | 36.319 | 126,11 | 794,50 | 10,00% | 31.648,1 | 29.215,4 | 24.315,1 | 31.113,6 | 29.200,3 | **29.753,6** | 26.778,3 | 2.975,4 |
+| Ano | Pop. Total | Pop. Urbana | Pop. Rural | Area Urbana ($\text{km}^2$) | Area Rural ($\text{km}^2$) | Perdas (%) | MLR | Ridge | SVR | RFR | GBR | XGBoost | Media Ensemble | Consumo Efetivo | Vol. Perdido |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2030** | 434.890 | 401.936 | 32.954 | 87,36 | 833,25 | 16,91% | 25.974,7 | 25.758,7 | 23.508,0 | 25.870,6 | 25.082,4 | 24.724,3 | **25.153,1** | 20.900,8 | 4.252,3 |
+| **2035** | 465.977 | 434.471 | 31.506 | 96,11 | 824,50 | 10,00% | 27.978,4 | 27.666,2 | 20.739,4 | 25.592,9 | 24.813,1 | 24.458,9 | **25.208,2** | 22.687,3 | 2.520,8 |
+| **2040** | 497.064 | 467.005 | 30.059 | 104,86 | 815,75 | 10,00% | 32.387,9 | 31.912,6 | 21.283,5 | 27.300,3 | 26.468,5 | 26.090,7 | **27.573,9** | 24.816,5 | 2.757,4 |
+| **2045** | 528.151 | 499.539 | 28.611 | 113,61 | 807,00 | 10,00% | 37.115,6 | 36.459,3 | 22.476,4 | 29.007,7 | 28.123,9 | 27.722,4 | **30.150,9** | 27.135,8 | 3.015,1 |
+| **2050** | 559.238 | 532.074 | 27.164 | 122,36 | 798,25 | 10,00% | 42.161,3 | 41.306,2 | 23.787,3 | 30.715,0 | 29.779,2 | 29.354,1 | **32.850,5** | 29.565,5 | 3.285,1 |
 
 *A tabela completa ano a ano encontra-se em [`csv/Projecao_Demanda_Hidrica_2030_2050_Anual.csv`](csv/Projecao_Demanda_Hidrica_2030_2050_Anual.csv).*
 
 ---
 
-## 7. Projeção Mensal Detalhada (Exemplo Ano 2030)
+## 8. Projecao Mensal Detalhada (Exemplo Ano 2030)
 
-Demanda desagregada mês a mês para o ano **2030** em **metros cúbicos absolutos ($\text{m}^3/\text{mês}$)**:
+Demanda desagregada mes a mes para o ano **2030** em **metros cubicos absolutos ($\text{m}^3/\text{mes}$)**:
 
-| Mês | Peso Sazonal | MLR ($\text{m}^3$) | RFR ($\text{m}^3$) | SVR ($\text{m}^3$) | GBR ($\text{m}^3$) | Média Ensemble ($\text{m}^3$) | Consumo Efetivo ($\text{m}^3$) | Volume de Perda ($\text{m}^3$) |
+| Mes | Peso Sazonal | MLR ($\text{m}^3$) | RFR ($\text{m}^3$) | SVR ($\text{m}^3$) | GBR ($\text{m}^3$) | Media Ensemble ($\text{m}^3$) | Consumo Efetivo ($\text{m}^3$) | Volume de Perda ($\text{m}^3$) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Janeiro** | 11,71% | 2.684.159 | 2.889.542 | 2.629.298 | 3.076.840 | **2.811.011** | 2.335.787 | 475.223 |
-| **Fevereiro** | 12,27% | 2.811.221 | 3.026.326 | 2.753.763 | 3.222.493 | **2.944.078** | 2.446.361 | 497.719 |
-| **Março** | 10,10% | 2.313.262 | 2.490.265 | 2.265.982 | 2.651.688 | **2.422.586** | 2.013.033 | 409.557 |
-| **Abril** | 6,78% | 1.554.281 | 1.673.210 | 1.522.514 | 1.781.670 | **1.627.736** | 1.352.558 | 275.182 |
-| **Maio** | 6,10% | 1.397.132 | 1.504.036 | 1.368.577 | 1.601.522 | **1.463.160** | 1.215.802 | 247.358 |
-| **Junho** | 1,30% | 297.662 | 320.438 | 291.578 | 341.211 | **311.729** | 259.030 | 52.700 |
-| **Julho** | 0,57% | 130.774 | 140.781 | 128.101 | 149.907 | **136.955** | 113.798 | 23.152 |
-| **Agosto** | 3,48% | 796.309 | 857.240 | 780.033 | 912.808 | **833.942** | 692.956 | 140.984 |
-| **Setembro** | 7,85% | 1.799.033 | 1.936.689 | 1.762.263 | 2.062.222 | **1.884.055** | 1.565.537 | 318.513 |
-| **Outubro** | 12,50% | 2.864.200 | 3.083.359 | 2.805.659 | 3.283.220 | **2.999.561** | 2.492.461 | 507.099 |
-| **Novembro** | 14,19% | 3.251.390 | 3.500.175 | 3.184.935 | 3.727.054 | **3.405.049** | 2.829.400 | 575.650 |
-| **Dezembro** | 13,16% | 3.015.299 | 3.246.020 | 2.953.671 | 3.456.417 | **3.157.801** | 2.623.950 | 533.850 |
-| **TOTAL** | **100,00%** | **22.914.722** | **24.668.082** | **22.446.474** | **26.267.045** | **23.997.663** | **19.940.453** | **4.057.210** |
+| **Janeiro** | 11,71% | 3.042.598 | 3.030.399 | 2.753.653 | 2.938.071 | **2.946.359** | 2.448.255 | 498.105 |
+| **Fevereiro** | 12,27% | 3.186.628 | 3.173.852 | 2.884.004 | 3.077.153 | **3.085.833** | 2.564.147 | 521.683 |
+| **Marco** | 10,10% | 2.622.172 | 2.611.659 | 2.373.153 | 2.532.088 | **2.539.231** | 2.109.954 | 429.276 |
+| **Abril** | 6,78% | 1.761.838 | 1.754.774 | 1.594.522 | 1.701.311 | **1.706.110** | 1.417.679 | 288.431 |
+| **Maio** | 6,10% | 1.583.703 | 1.577.354 | 1.433.304 | 1.529.296 | **1.533.610** | 1.274.341 | 259.269 |
+| **Junho** | 1,30% | 337.411 | 336.059 | 305.368 | 325.820 | **326.739** | 271.502 | 55.238 |
+| **Julho** | 0,57% | 148.238 | 147.643 | 134.160 | 143.145 | **143.549** | 119.282 | 24.268 |
+| **Agosto** | 3,48% | 902.647 | 899.028 | 816.925 | 871.637 | **874.095** | 726.327 | 147.773 |
+| **Setembro** | 7,85% | 2.039.274 | 2.031.097 | 1.845.610 | 1.969.215 | **1.974.770** | 1.640.920 | 333.850 |
+| **Outubro** | 12,50% | 3.246.681 | 3.233.664 | 2.938.355 | 3.135.143 | **3.143.987** | 2.612.474 | 531.516 |
+| **Novembro** | 14,19% | 3.685.576 | 3.670.799 | 3.335.569 | 3.558.960 | **3.568.999** | 2.965.633 | 603.367 |
+| **Dezembro** | 13,16% | 3.417.959 | 3.404.255 | 3.093.366 | 3.300.536 | **3.309.846** | 2.750.294 | 559.556 |
+| **TOTAL** | **100,00%** | **25.974.725** | **25.870.583** | **23.507.989** | **25.082.375** | **25.153.128** | **20.900.808** | **4.252.332** |
 
-*A série histórica mensal completa (252 meses de 2030 a 2050) encontra-se em [`csv/Projecao_Demanda_Hidrica_2030_2050_Mensal.csv`](csv/Projecao_Demanda_Hidrica_2030_2050_Mensal.csv).*
+*A serie mensal completa (252 meses de 2030 a 2050) encontra-se em [`csv/Projecao_Demanda_Hidrica_2030_2050_Mensal.csv`](csv/Projecao_Demanda_Hidrica_2030_2050_Mensal.csv).*
 
 ---
 
-## 8. Visualizações Oficiais
+## 9. Visualizacoes Oficiais
 
-### Projeção Anual vs Mensal Contínua (2030–2050)
-![Demanda Hídrica Anual vs Mensal](graficos/Demanda_Hidrica_Anual_vs_Mensal.png)
+### Projecao Anual vs Mensal Continua (`2030-2050`)
+![Demanda Hidrica Anual vs Mensal](graficos/Demanda_Hidrica_Anual_vs_Mensal.png)
 
-### Ciclo Sazonal Médio Mensal (Janeiro a Dezembro)
+### Ciclo Sazonal Medio Mensal (Janeiro a Dezembro)
 ![Ciclo Sazonal Mensal de Demanda](graficos/Demanda_Ciclo_Sazonal_Mensal.png)
 
-### Dinâmica Demográfica e Territorial (População e Uso do Solo)
-![Evolução Demográfica e Espacial](graficos/Evolucao_Demografica_e_Espacial_2030_2050.png)
+### Dinamica Demografica e Territorial (Populacao e Uso do Solo)
+![Evolucao Demografica e Espacial](graficos/Evolucao_Demografica_e_Espacial_2030_2050.png)
 
-### Dispersão: Observado vs Predito (LOO-CV)
-![Dispersão Observado vs Predito](graficos/Demanda_Scatter_TodosModelos.png)
+### Dispersao: Observado vs Predito (`LOO-CV`)
+![Dispersao Observado vs Predito](graficos/Demanda_Scatter_TodosModelos.png)
 
-### Heatmap de Métricas de Avaliação
-![Heatmap de Métricas](graficos/Demanda_Heatmap_Metricas.png)
+### Heatmap de Metricas de Avaliacao
+![Heatmap de Metricas](graficos/Demanda_Heatmap_Metricas.png)
 
 ---
 
-## 9. Como Reproduzir os Resultados
-
-Para executar o pipeline computacional completo e regenerar todos os arquivos das pastas `csv/` e `graficos/`:
+## 10. Como Reproduzir os Resultados
 
 ```bash
-# 1. Clone ou acerte o diretório do projeto
-cd "projeto caruaru"
+# 1. Instalar as dependencias necessarias
+pip install numpy pandas scikit-learn xgboost matplotlib seaborn scipy openpyxl
 
-# 2. Instale as dependências requeridas
-pip install numpy pandas scikit-learn xgboost matplotlib seaborn scipy
+# 2. Integrar os novos indicadores (2022-2026) ao banco de dados
+python database/integrar_indicadores.py
 
-# 3. Execute o script principal unificado de demanda (Anual + Mensal + Projeções)
+# 3. Executar o pipeline principal de previsao (Anual + Mensal + Projecoes)
 python demanda_hidrica_anual_e_mensal.py
 
-# 4. (Opcional) Execute o estudo estatístico de ablação (Avaliação do impacto do SNIS)
+# 4. Executar o estudo estatistico de ablacao
 python estudo_ablacao_snis.py
 ```
-
-O processamento executa em poucos segundos, gravando automaticamente os dados nos formatos UTF-8 com separadores padronizados.
-

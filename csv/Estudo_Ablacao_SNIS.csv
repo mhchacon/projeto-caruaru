@@ -1,13 +1,13 @@
 ﻿Modelo,Configuracao,Target,Features,R2,MAE,RMSE,MAPE_pct,MedAE,MaxError,EV
-MLR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.1276,4428.09,5305.92,20.9,3700.99,10656.5,-0.124
-MLR,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.6683,2403.95,2768.19,11.86,2466.1,5221.15,0.673
-Ridge,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.1008,4439.42,5242.61,21.28,4553.79,11800.16,-0.0997
-Ridge,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.6874,2317.37,2687.3,11.11,1887.04,6129.06,0.6883
-SVR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.1775,4771.99,5422.13,23.33,4473.94,10976.79,-0.1505
-SVR,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7583,1739.35,2362.77,7.97,1051.74,6209.55,0.7584
-RFR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",0.4295,3070.38,3774.17,14.38,3312.71,7675.58,0.4309
-RFR,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7697,1699.15,2306.7,7.56,945.05,7510.71,0.774
-GBR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",0.5204,2868.68,3460.47,13.17,3163.93,7520.87,0.5213
-GBR,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7746,1721.88,2281.95,7.94,1484.59,6827.79,0.776
+MLR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.2702,4877.3,5631.43,22.81,4061.4,9722.4,-0.2688
+MLR,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7028,1862.2,2555.66,8.5,1315.37,7799.32,0.7034
+Ridge,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.1131,4589.65,5271.76,21.92,4053.34,10524.23,-0.1131
+Ridge,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7215,1921.28,2473.71,8.94,1429.92,6205.31,0.7221
+SVR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",-0.183,4787.19,5434.76,23.41,4529.51,10976.17,-0.1549
+SVR,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.8583,1279.14,1764.68,5.64,948.34,4739.56,0.8593
+RFR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",0.4403,3089.67,3738.09,14.38,3189.75,7555.9,0.443
+RFR,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.8592,1424.53,1759.01,6.38,978.61,4170.55,0.8593
+GBR,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",0.541,2806.73,3385.15,12.74,3163.93,7520.87,0.5428
+GBR,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.854,1431.77,1791.12,6.71,1376.25,3928.3,0.8542
 XGBoost,A (Sem SNIS),Vol_produzido,"Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial, Area_Urbana_km2",0.4139,3287.73,3825.29,15.44,3448.28,6981.38,0.4174
-XGBoost,B (Com SNIS),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7169,2003.48,2557.08,9.13,1728.14,8033.76,0.7328
+XGBoost,B (Com SNIS + 2022-2026),Consumo_pc -> Demanda (via Perdas SNIS),"PIB_per_capita, Tarifa_residencial, Idx_Micromedicao, Area_Urbana_km2",0.7977,1722.4,2108.31,7.95,1578.88,5422.93,0.8051

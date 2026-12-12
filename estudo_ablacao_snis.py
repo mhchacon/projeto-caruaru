@@ -1,41 +1,39 @@
 """
-==============================================================================
-ESTUDO DE ABLAÇÃO: IMPACTO DA INCLUSÃO DOS DADOS DO SNIS (Consolidado_Limpo)
-NA PRECISÃO DOS MODELOS DE DEMANDA HÍDRICA — CARUARU/PE
-==============================================================================
-Objetivo  : Avaliar quantitativamente se a incorporação dos dados do SNIS
-            (Consolidado_Limpo_Caruaru.csv) melhorou a acurácia preditiva
-            dos modelos, comparando duas configurações:
+ESTUDO DE ABLACAO: IMPACTO DA INCLUSAO DOS DADOS DO SNIS E INDICADORES 2022-2026
+NA PRECISAO DOS MODELOS DE DEMANDA HIDRICA - CARUARU/PE
+
+Objetivo  : Avaliar quantitativamente se a incorporacao dos dados do SNIS
+            (Consolidado_Limpo_Caruaru.csv) e dos indicadores operacionais
+            (2022-2026) melhorou a acuracia preditiva dos modelos:
 
   Config A ("Sem SNIS"): Usa apenas dados do Caruaru_Dataset_Atualizado.csv
      - Features: Pop_Urbana, Pop_Rural, PIB_per_capita, Tarifa_residencial,
                  Area_Urbana_km2
-     - Target: Vol_produzido (diretamente do dataset, como proxy de Demanda)
+     - Target: Vol_produzido (proxy direta de Demanda, 2002-2022)
 
-  Config B ("Com SNIS"): Usa Dataset + dados derivados do SNIS
+  Config B ("Com SNIS + Indicadores 2022-2026"): Base unificada 2002-2026
      - Features: PIB_per_capita, Tarifa_residencial, Idx_Micromedicao,
                  Area_Urbana_km2
      - Target: Consumo_pc_m3 (intensidade per capita, rescalonado para Demanda)
-     - Perdas: IN049 do SNIS para cálculo da Demanda Total
+     - Perdas: IN049 do SNIS para calculo da Demanda Total
 
 METODOLOGIA:
-  - Validação cruzada Leave-One-Out (LOO-CV) com Pipeline (StandardScaler)
+  - Validacao cruzada Leave-One-Out (LOO-CV) com Pipeline (StandardScaler)
   - 6 modelos: MLR, Ridge, SVR, RFR, GBR, XGBoost
-  - 8 métricas de avaliação: MAE, MSE, RMSE, R², MAPE, MedAE, MaxError, EV
-  - Teste Estatístico: Wilcoxon signed-rank sobre resíduos absolutos
-  - Análise de Importância de Features (Permutation Importance)
-  - Gráficos comparativos lado a lado
-==============================================================================
+  - 8 metricas de avaliacao: MAE, MSE, RMSE, R2, MAPE, MedAE, MaxError, EV
+  - Teste Estatistico: Wilcoxon signed-rank sobre residuos absolutos pareados
+  - Analise de Importancia de Features (Permutation Importance)
+  - Graficos comparativos lado a lado
 """
 
 import os
 import sys
+import warnings
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import seaborn as sns
-import warnings
+
 warnings.filterwarnings("ignore")
 
 from sklearn.pipeline import Pipeline
@@ -50,6 +48,7 @@ from sklearn.metrics import (
     max_error, explained_variance_score
 )
 from sklearn.inspection import permutation_importance
+from matplotlib.patches import Patch
 
 try:
     import xgboost as xgb
@@ -57,13 +56,11 @@ try:
 except ImportError:
     TEM_XGBOOST = False
 
-# Configurar saída UTF-8 no Windows
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 if hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
-# Diretório base
 try:
     script_dir = os.path.dirname(os.path.abspath(__file__))
 except NameError:
@@ -77,11 +74,10 @@ os.makedirs(pasta_csv, exist_ok=True)
 AREA_TOTAL_MUNICIPAL_KM2 = 920.611
 AREA_TOTAL_MUNICIPAL_M2 = 920611000.0
 
-# ==============================================================================
-# FUNÇÕES AUXILIARES
-# ==============================================================================
+
 def parse_csv_snis(caminho):
     """Parsing robusto do CSV do SNIS."""
+    raw_lines = []
     for enc in ['utf-8', 'latin-1', 'cp1252']:
         try:
             with open(caminho, 'r', encoding=enc) as f:
@@ -114,7 +110,7 @@ def parse_csv_snis(caminho):
 
 
 def converter_numero_snis(valor):
-    """Converte números formatados pelo SNIS para float padrão."""
+    """Converte numeros formatados pelo SNIS para float padrao."""
     if pd.isna(valor) or str(valor).strip() == '':
         return np.nan
     s = str(valor).strip()
@@ -129,7 +125,7 @@ def converter_numero_snis(valor):
 
 
 def calcular_metricas(y_real, y_pred, nome_modelo):
-    """Calcula 8 métricas padronizadas."""
+    """Calcula 8 metricas padronizadas."""
     mae = mean_absolute_error(y_real, y_pred)
     mse = mean_squared_error(y_real, y_pred)
     rmse = np.sqrt(mse)
@@ -146,8 +142,24 @@ def calcular_metricas(y_real, y_pred, nome_modelo):
     }
 
 
+def imputar_tendencia_ancorada(df, coluna, ano_limite_ajuste=2024):
+    """Extrapolacao linear ancorada no ultimo ponto observado para evitar degraus."""
+    sub = df[(df['Ano'] <= ano_limite_ajuste) & (df[coluna].notna())]
+    if len(sub) < 2:
+        return df[coluna]
+    reg = LinearRegression()
+    reg.fit(sub[['Ano']], sub[coluna])
+    inclinacao = float(reg.coef_[0])
+    ultimo_ano = int(sub['Ano'].max())
+    ultimo_valor = float(sub.loc[sub['Ano'] == ultimo_ano, coluna].iloc[0])
+    serie = df[coluna].copy()
+    mask = serie.isna() & (df['Ano'] > ultimo_ano)
+    serie.loc[mask] = ultimo_valor + inclinacao * (df.loc[mask, 'Ano'] - ultimo_ano)
+    return serie
+
+
 def instanciar_modelos():
-    """Gera instâncias limpas dos modelos."""
+    """Gera instancias limpas dos modelos."""
     mods = {
         'MLR': LinearRegression(),
         'Ridge': Ridge(alpha=5.0, random_state=42),
@@ -160,15 +172,12 @@ def instanciar_modelos():
     return mods
 
 
-# ==============================================================================
 # 1. CARREGAMENTO DOS DADOS
-# ==============================================================================
 print("=" * 85)
-print("  ESTUDO DE ABLAÇÃO: IMPACTO DOS DADOS SNIS NA PRECISÃO DA MODELAGEM")
-print("  Comparação Rigorosa com LOO-CV — Caruaru/PE")
+print("  ESTUDO DE ABLACAO: IMPACTO DOS DADOS SNIS E INDICADORES 2022-2026")
+print("  Comparacao Rigorosa com LOO-CV - Caruaru/PE")
 print("=" * 85)
 
-# --- Dataset base ---
 candidatos_ds = [
     os.path.join(script_dir, 'database', 'Caruaru_Dataset_Atualizado.csv'),
     os.path.join(script_dir, 'Caruaru_Dataset_Atualizado.csv'),
@@ -176,7 +185,6 @@ candidatos_ds = [
 caminho_ds = next((p for p in candidatos_ds if os.path.exists(p)), candidatos_ds[0])
 df_dataset = pd.read_csv(caminho_ds).sort_values('Ano').reset_index(drop=True)
 
-# --- SNIS ---
 candidatos_snis = [
     os.path.join(script_dir, 'Consolidado_Limpo_Caruaru.csv'),
     os.path.join(script_dir, 'database', 'Consolidado_Limpo_Caruaru.csv'),
@@ -207,8 +215,38 @@ df_snis = df_snis[['Ano', 'Vol_Consumido_SNIS', 'Vol_Macromedido_SNIS',
                     'Lig_Micromedidas', 'Extensao_Rede_km']].dropna(subset=['Idx_Perdas'])
 df_snis = df_snis[df_snis['Idx_Perdas'] > 0].sort_values('Ano').reset_index(drop=True)
 
-# --- Merge ---
-df_merged = pd.merge(df_dataset, df_snis, on='Ano', how='inner').sort_values('Ano').reset_index(drop=True)
+# Integracao preservando 2002-2022 e incorporando indicadores operacionais 2023-2026
+df_merged = pd.merge(df_dataset, df_snis, on='Ano', how='outer').sort_values('Ano').reset_index(drop=True)
+df_merged = df_merged[df_merged['Ano'] >= 2002].reset_index(drop=True)
+
+if 'Vol_Consumido_Op' in df_merged.columns:
+    df_merged['Vol_Consumido_SNIS'] = df_merged['Vol_Consumido_SNIS'].fillna(df_merged['Vol_Consumido_Op'])
+if 'Idx_Micromedicao_Op' in df_merged.columns:
+    df_merged['Idx_Micromedicao'] = df_merged['Idx_Micromedicao'].fillna(df_merged['Idx_Micromedicao_Op'])
+if 'Lig_Medidas_Agua' in df_merged.columns:
+    df_merged['Lig_Micromedidas'] = df_merged['Lig_Micromedidas'].fillna(df_merged['Lig_Medidas_Agua'])
+
+df_merged = df_merged.dropna(subset=['Vol_Consumido_SNIS']).sort_values('Ano').reset_index(drop=True)
+
+# Imputacao exogena consistente para 2023-2026
+df_merged['Pop_Urbana'] = df_merged['Pop_Urbana'].interpolate(method='linear', limit_area='inside')
+for col_exog in ['Pop_Total', 'Pop_Urbana', 'PIB_per_capita', 'Area_urbanizada']:
+    df_merged[col_exog] = imputar_tendencia_ancorada(df_merged, col_exog, ano_limite_ajuste=2024)
+
+df_merged['Tarifa_residencial'] = df_merged['Tarifa_residencial'].ffill()
+if df_merged['Tarifa_residencial'].isna().any():
+    df_merged['Tarifa_residencial'] = df_merged['Tarifa_residencial'].fillna(df_merged['Tarifa_residencial'].median())
+
+reg_perdas = LinearRegression()
+reg_perdas.fit(df_snis[['Ano']], df_snis['Idx_Perdas'])
+mask_perdas_na = df_merged['Idx_Perdas'].isna()
+if mask_perdas_na.any():
+    df_merged.loc[mask_perdas_na, 'Idx_Perdas'] = np.clip(
+        reg_perdas.predict(df_merged.loc[mask_perdas_na, ['Ano']]),
+        10.0,
+        70.0,
+    )
+
 df_merged['Demanda_Hidrica'] = df_merged['Vol_Consumido_SNIS'] / (1.0 - df_merged['Idx_Perdas'] / 100.0)
 df_merged['Consumo_pc_m3'] = (df_merged['Vol_Consumido_SNIS'] / df_merged['Pop_Total']) * 1000.0
 df_merged['Pop_Rural'] = df_merged['Pop_Total'] - df_merged['Pop_Urbana']
@@ -217,32 +255,25 @@ df_merged['Area_Rural_km2'] = AREA_TOTAL_MUNICIPAL_KM2 - df_merged['Area_Urbana_
 
 n_obs = len(df_merged)
 anos_hist = df_merged['Ano'].values
-print(f"\n  Período de Análise: {anos_hist.min()} a {anos_hist.max()} ({n_obs} anos)")
-print(f"  Dados disponíveis após merge: {n_obs} observações\n")
+print(f"\n  Periodo de Analise: {anos_hist.min()} a {anos_hist.max()} ({n_obs} anos)")
+print(f"  Dados disponiveis apos integracao: {n_obs} observacoes\n")
 
 
-# ==============================================================================
-# 2. DEFINIÇÃO DAS DUAS CONFIGURAÇÕES (ABLAÇÃO)
-# ==============================================================================
+# 2. DEFINICAO DAS DUAS CONFIGURACOES (ABLACAO)
 print("=" * 85)
-print("  CONFIGURAÇÃO DAS DUAS VERSÕES DO MODELO")
+print("  CONFIGURACAO DAS DUAS VERSOES DO MODELO")
 print("=" * 85)
 
-# --- CONFIG A: SEM SNIS (somente Dataset original) ---
-# Features: variáveis do Dataset base. Target: Vol_produzido como proxy de demanda.
-# NOTA: Sem os dados SNIS, não temos Idx_Perdas nem Idx_Micromedicao.
-# Usamos Vol_produzido (do dataset) como proxy direta da Demanda Total.
+# Config A: Sem SNIS (somente Dataset original, alvo Vol_produzido)
 features_A = ['Pop_Urbana', 'Pop_Rural', 'PIB_per_capita', 'Tarifa_residencial', 'Area_Urbana_km2']
 
-# Garantir que Tarifa_residencial não tem NaN (preencher com mediana)
 for col in features_A:
     if col in df_merged.columns and df_merged[col].isna().any():
         df_merged[col] = df_merged[col].fillna(df_merged[col].median())
 
 X_A = df_merged[features_A].values
-y_A = df_merged['Vol_produzido'].values  # Target: volume produzido do dataset original
+y_A = df_merged['Vol_produzido'].values
 
-# Verificar se Vol_produzido tem NaN
 mask_A = ~np.isnan(y_A)
 X_A_clean = X_A[mask_A]
 y_A_clean = y_A[mask_A]
@@ -250,9 +281,9 @@ anos_A_clean = anos_hist[mask_A]
 
 print(f"\n  CONFIG A (Sem SNIS):")
 print(f"    Features: {features_A}")
-print(f"    Target: Vol_produzido (proxy de demanda, {mask_A.sum()} obs. válidas)")
+print(f"    Target: Vol_produzido (proxy de demanda, {mask_A.sum()} obs. validas)")
 
-# --- CONFIG B: COM SNIS (Dataset + features SNIS + per capita) ---
+# Config B: Com SNIS + Indicadores 2022-2026
 features_B = ['PIB_per_capita', 'Tarifa_residencial', 'Idx_Micromedicao', 'Area_Urbana_km2']
 
 for col in features_B:
@@ -260,34 +291,21 @@ for col in features_B:
         df_merged[col] = df_merged[col].fillna(df_merged[col].median())
 
 X_B = df_merged[features_B].values
-y_B_pc = df_merged['Consumo_pc_m3'].values  # Target: consumo per capita
+y_B_pc = df_merged['Consumo_pc_m3'].values
 pop_total = df_merged['Pop_Total'].values
 perdas_pct = df_merged['Idx_Perdas'].values
-y_B_demanda_real = df_merged['Demanda_Hidrica'].values  # Demanda real calculada
+y_B_demanda_real = df_merged['Demanda_Hidrica'].values
 
-print(f"\n  CONFIG B (Com SNIS):")
+print(f"\n  CONFIG B (Com SNIS + Indicadores 2022-2026):")
 print(f"    Features: {features_B}")
 print(f"    Target: Consumo_pc_m3 -> rescalonado para Demanda via Pop e Perdas ({n_obs} obs.)")
-print(f"    Variáveis SNIS usadas: Idx_Micromedicao, Idx_Perdas, Vol_Consumido_SNIS")
-
-# --- Para comparação justa, usamos APENAS os anos em comum ---
-# Config A usa Vol_produzido; Config B usa Demanda_Hidrica calculada via SNIS.
-# Precisamos comparar na mesma escala: ambos predizem "Volume de entrada no sistema".
-# Para Config A: y_pred_A é predição de Vol_produzido (1.000 m³/ano).
-# Para Config B: y_pred_B é Demanda_Hidrica = Vol_Consumido/(1-Perdas/100).
-# O alvo "verdadeiro" para comparação será Demanda_Hidrica (Config B) e Vol_produzido (Config A).
-# NOTA: Vol_produzido e Demanda_Hidrica_SNIS são medidas diferentes do mesmo fenômeno.
-# Para ablação justa, comparamos cada config contra SEU PRÓPRIO ground truth.
+print(f"    Variaveis SNIS/Operacionais usadas: Idx_Micromedicao, Idx_Perdas, Vol_Consumido")
 
 
-# ==============================================================================
 # 3. LOO-CV COMPARATIVO
-# ==============================================================================
 print("\n" + "=" * 85)
-print("  VALIDAÇÃO CRUZADA LOO-CV — CONFIGURAÇÃO A vs B")
+print("  VALIDACAO CRUZADA LOO-CV - CONFIGURACAO A vs B")
 print("=" * 85)
-
-loo = LeaveOneOut()
 
 resultados_A = {}
 resultados_B = {}
@@ -295,14 +313,12 @@ residuos_A = {}
 residuos_B = {}
 
 for nome, regressor in instanciar_modelos().items():
-    # --- Config A: Predição direta de Vol_produzido ---
     pipe_A = Pipeline([('scaler', StandardScaler()), ('model', regressor)])
     y_pred_A = cross_val_predict(pipe_A, X_A_clean, y_A_clean, cv=LeaveOneOut())
     res_A = calcular_metricas(y_A_clean, y_pred_A, nome)
     resultados_A[nome] = res_A
     residuos_A[nome] = np.abs(y_A_clean - y_pred_A)
 
-    # --- Config B: Predição per capita -> rescalonamento ---
     pipe_B = Pipeline([('scaler', StandardScaler()), ('model', regressor)])
     y_pc_pred = cross_val_predict(pipe_B, X_B, y_B_pc, cv=LeaveOneOut())
     y_dem_pred = (y_pc_pred * pop_total / 1000.0) / (1.0 - perdas_pct / 100.0)
@@ -310,9 +326,8 @@ for nome, regressor in instanciar_modelos().items():
     resultados_B[nome] = res_B
     residuos_B[nome] = np.abs(y_B_demanda_real - y_dem_pred)
 
-# Imprimir resultados lado a lado
-print(f"\n  {'Modelo':<10} | {'--- CONFIG A (Sem SNIS) ---':^34} | {'--- CONFIG B (Com SNIS) ---':^34} | {'Delta R²':>10} | {'Delta MAPE':>12}")
-print(f"  {'':<10} | {'R²':>8} {'MAE':>10} {'RMSE':>10} {'MAPE%':>8} | {'R²':>8} {'MAE':>10} {'RMSE':>10} {'MAPE%':>8} | {'':>10} | {'':>12}")
+print(f"\n  {'Modelo':<10} | {'CONFIG A (Sem SNIS)':^34} | {'CONFIG B (Com SNIS + 22-26)':^34} | {'Delta R2':>10} | {'Delta MAPE':>12}")
+print(f"  {'':<10} | {'R2':>8} {'MAE':>10} {'RMSE':>10} {'MAPE%':>8} | {'R2':>8} {'MAE':>10} {'RMSE':>10} {'MAPE%':>8} | {'':>10} | {'':>12}")
 print("  " + "-" * 115)
 
 nomes = list(resultados_A.keys())
@@ -320,7 +335,7 @@ for nome in nomes:
     rA = resultados_A[nome]
     rB = resultados_B[nome]
     delta_r2 = rB['R2'] - rA['R2']
-    delta_mape = rA['MAPE_pct'] - rB['MAPE_pct']  # positivo = B melhor
+    delta_mape = rA['MAPE_pct'] - rB['MAPE_pct']
     sinal_r2 = "+" if delta_r2 > 0 else ""
     sinal_mape = "+" if delta_mape > 0 else ""
     print(f"  {nome:<10} | {rA['R2']:>8.4f} {rA['MAE']:>10,.1f} {rA['RMSE']:>10,.1f} {rA['MAPE_pct']:>7.2f}% | "
@@ -328,74 +343,61 @@ for nome in nomes:
           f"{sinal_r2}{delta_r2:>9.4f} | {sinal_mape}{delta_mape:>10.2f} pp")
 
 
-# ==============================================================================
-# 4. TESTE ESTATÍSTICO: WILCOXON SIGNED-RANK (Resíduos Pareados)
-# ==============================================================================
+# 4. TESTE ESTATISTICO: WILCOXON SIGNED-RANK (Residuos Pareados)
 print("\n" + "=" * 85)
-print("  TESTE ESTATÍSTICO: WILCOXON SIGNED-RANK TEST")
-print("  H0: Não há diferença significativa nos resíduos absolutos entre A e B")
+print("  TESTE ESTATISTICO: WILCOXON SIGNED-RANK TEST")
+print("  H0: Nao ha diferenca significativa nos residuos absolutos entre A e B")
 print("=" * 85)
 
 try:
     from scipy.stats import wilcoxon
 
-    # Para comparar de forma justa, precisamos das mesmas observações.
-    # Config A tem len(y_A_clean) obs., Config B tem len(y_B_demanda_real) obs.
-    # Vamos usar apenas os anos comuns.
     anos_comuns_mask_A = np.isin(anos_A_clean, anos_hist)
     anos_comuns_mask_B = np.isin(anos_hist, anos_A_clean)
 
-    print(f"\n  Anos comuns para teste pareado: {sum(anos_comuns_mask_B)} observações")
-    print(f"  Nível de significância: α = 0.05\n")
+    print(f"\n  Anos comuns para teste pareado: {sum(anos_comuns_mask_B)} observacoes")
+    print(f"  Nivel de significancia: alfa = 0.05\n")
 
     for nome in nomes:
-        res_abs_A = residuos_A[nome]  # já é |y - y_pred| na Config A
-        res_abs_B = residuos_B[nome][anos_comuns_mask_B]  # Filtrar mesmos anos
-        res_abs_A_matched = res_abs_A[anos_comuns_mask_A]
+        res_abs_A = residuos_A[nome][anos_comuns_mask_A]
+        res_abs_B = residuos_B[nome][anos_comuns_mask_B]
 
-        # Garantir mesmo tamanho
-        n_pares = min(len(res_abs_A_matched), len(res_abs_B))
-        res_abs_A_matched = res_abs_A_matched[:n_pares]
+        n_pares = min(len(res_abs_A), len(res_abs_B))
+        res_abs_A = res_abs_A[:n_pares]
         res_abs_B = res_abs_B[:n_pares]
 
-        # Diferença: d = |resíduo_A| - |resíduo_B|. Se d > 0, B é melhor.
-        diferenca = res_abs_A_matched - res_abs_B
+        diferenca = res_abs_A - res_abs_B
         media_dif = np.mean(diferenca)
-        mediana_dif = np.median(diferenca)
 
         if np.all(diferenca == 0):
-            print(f"  {nome:<10} | Resíduos idênticos (sem diferença)")
+            print(f"  {nome:<10} | Residuos identicos (sem diferenca)")
             continue
 
-        stat, p_valor = wilcoxon(res_abs_A_matched, res_abs_B, alternative='two-sided')
-        significativo = "SIM (p < 0.05)" if p_valor < 0.05 else "NÃO (p >= 0.05)"
+        stat, p_valor = wilcoxon(res_abs_A, res_abs_B, alternative='two-sided')
+        significativo = "SIM (p < 0.05)" if p_valor < 0.05 else "NAO (p >= 0.05)"
         direcao = "B (Com SNIS) MELHOR" if media_dif > 0 else "A (Sem SNIS) MELHOR"
 
         print(f"  {nome:<10} | W = {stat:>8.1f} | p = {p_valor:.4f} | Sig.: {significativo}")
-        print(f"  {'':<10} | Média(|resA|-|resB|) = {media_dif:>+8.1f} | Direção: {direcao}")
+        print(f"  {'':<10} | Media(|resA|-|resB|) = {media_dif:>+8.1f} | Direcao: {direcao}")
 
 except ImportError:
-    print("  [AVISO] scipy não instalado. Teste de Wilcoxon não disponível.")
-    print("  Instale com: pip install scipy")
+    print("  [AVISO] scipy nao instalado. Teste de Wilcoxon nao disponivel.")
 
 
-# ==============================================================================
-# 5. IMPORTÂNCIA DAS FEATURES (PERMUTATION IMPORTANCE)
-# ==============================================================================
+# 5. IMPORTANCIA DAS FEATURES (PERMUTATION IMPORTANCE)
 print("\n" + "=" * 85)
-print("  IMPORTÂNCIA DAS FEATURES (PERMUTATION IMPORTANCE - Config B)")
+print("  IMPORTANCIA DAS FEATURES (PERMUTATION IMPORTANCE - Config B)")
 print("=" * 85)
 
-# Usar o melhor modelo ensemble (GBR) para permutation importance
 melhor_modelo_nome = max(resultados_B.keys(), key=lambda k: resultados_B[k]['R2'])
-print(f"  Modelo selecionado para análise: {melhor_modelo_nome} (maior R² Config B)")
+print(f"  Modelo selecionado para analise: {melhor_modelo_nome} (maior R2 Config B)")
 
 pipe_imp = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()[melhor_modelo_nome])])
 pipe_imp.fit(X_B, y_B_pc)
 
 perm_result = permutation_importance(pipe_imp, X_B, y_B_pc, n_repeats=30, random_state=42, scoring='r2')
 
-print(f"\n  {'Feature':<25} {'Importância Média':>18} {'Desvio Padrão':>15}")
+print(f"\n  {'Feature':<25} {'Importancia Media':>18} {'Desvio Padrao':>15}")
 print("  " + "-" * 60)
 importancias = []
 for idx, feat in enumerate(features_B):
@@ -404,196 +406,182 @@ for idx, feat in enumerate(features_B):
     print(f"  {feat:<25} {imp_media:>18.4f} {imp_std:>15.4f}")
     importancias.append({'Feature': feat, 'Importancia_Media': imp_media, 'Importancia_Std': imp_std})
 
-# Destacar features SNIS
-print("\n  CONTRIBUIÇÃO ESPECÍFICA DAS VARIÁVEIS SNIS:")
+print("\n  CONTRIBUICAO ESPECIFICA DAS VARIAVEIS SNIS/OPERACIONAIS:")
 snis_features = ['Idx_Micromedicao']
 contribuicao_snis = sum(perm_result.importances_mean[features_B.index(f)] for f in snis_features if f in features_B)
 contribuicao_total = sum(perm_result.importances_mean)
 if contribuicao_total > 0:
     pct_snis = (contribuicao_snis / contribuicao_total) * 100
-    print(f"    Idx_Micromedicao contribui com {pct_snis:.1f}% da importância total das features")
-    print(f"    (+ Idx_Perdas é usada indiretamente no rescalonamento da Demanda Total)")
+    print(f"    Idx_Micromedicao contribui com {pct_snis:.1f}% da importancia total das features")
+    print("    (+ Idx_Perdas e usada indiretamente no rescalonamento da Demanda Total)")
 
 
-# ==============================================================================
-# 6. ANÁLISE DE GANHO INFORMACIONAL POR FEATURE SNIS INDIVIDUAL
-# ==============================================================================
+# 6. ANALISE DE GANHO INFORMACIONAL POR FEATURE INDIVIDUAL
 print("\n" + "=" * 85)
-print("  ANÁLISE DE ABLAÇÃO INCREMENTAL (REMOÇÃO INDIVIDUAL DE FEATURES SNIS)")
+print("  ANALISE DE ABLACAO INCREMENTAL (REMOCAO INDIVIDUAL DE FEATURES)")
 print("=" * 85)
 
-# Config B baseline com todas features
-pipe_base = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()['GBR'])])
+pipe_base = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()[melhor_modelo_nome])])
 y_pc_base = cross_val_predict(pipe_base, X_B, y_B_pc, cv=LeaveOneOut())
 y_dem_base = (y_pc_base * pop_total / 1000.0) / (1.0 - perdas_pct / 100.0)
 r2_base = r2_score(y_B_demanda_real, y_dem_base)
 mape_base = mean_absolute_percentage_error(y_B_demanda_real, y_dem_base) * 100
 
-print(f"  Baseline (Config B completa, GBR): R² = {r2_base:.4f}, MAPE = {mape_base:.2f}%\n")
-print(f"  {'Variável Removida':<30} {'R² sem ela':>12} {'MAPE sem ela':>14} {'ΔR²':>10} {'ΔMAPE':>10} {'Veredicto':>20}")
+print(f"  Baseline (Config B completa, {melhor_modelo_nome}): R2 = {r2_base:.4f}, MAPE = {mape_base:.2f}%\n")
+print(f"  {'Variavel Removida':<30} {'R2 sem ela':>12} {'MAPE sem ela':>14} {'Delta R2':>10} {'Delta MAPE':>10} {'Veredicto':>20}")
 print("  " + "-" * 100)
 
-# Testar remoção de cada feature
 for idx_feat, feat_nome in enumerate(features_B):
-    # Criar X sem a feature
     cols_sem = [i for i in range(len(features_B)) if i != idx_feat]
     X_sem = X_B[:, cols_sem]
 
-    pipe_sem = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()['GBR'])])
+    pipe_sem = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()[melhor_modelo_nome])])
     y_pc_sem = cross_val_predict(pipe_sem, X_sem, y_B_pc, cv=LeaveOneOut())
     y_dem_sem = (y_pc_sem * pop_total / 1000.0) / (1.0 - perdas_pct / 100.0)
     r2_sem = r2_score(y_B_demanda_real, y_dem_sem)
     mape_sem = mean_absolute_percentage_error(y_B_demanda_real, y_dem_sem) * 100
 
-    delta_r2 = r2_sem - r2_base  # negativo = feature é útil
-    delta_mape = mape_sem - mape_base  # positivo = feature é útil
+    delta_r2 = r2_sem - r2_base
+    delta_mape = mape_sem - mape_base
 
     if delta_r2 < -0.01:
         veredicto = "ESSENCIAL"
     elif delta_r2 < 0:
-        veredicto = "ÚTIL"
+        veredicto = "UTIL"
     else:
-        veredicto = "DISPENSÁVEL"
+        veredicto = "DISPENSAVEL"
 
-    origem = "(SNIS)" if feat_nome in ['Idx_Micromedicao'] else "(Dataset)"
+    origem = "(SNIS/Op)" if feat_nome in ['Idx_Micromedicao'] else "(Dataset)"
     print(f"  {feat_nome + ' ' + origem:<30} {r2_sem:>12.4f} {mape_sem:>13.2f}% {delta_r2:>+10.4f} {delta_mape:>+9.2f}pp {veredicto:>20}")
 
-# Testar também remoção do Idx_Perdas do rescalonamento (usar constante)
-print(f"\n  {'Teste adicional: sem Idx_Perdas no rescalonamento'}")
-# Usar uma perda média constante ao invés de Idx_Perdas variável
+print("\n  Teste adicional: sem Idx_Perdas no rescalonamento")
 perdas_media_cte = np.mean(perdas_pct)
 y_dem_sem_perdas = (y_pc_base * pop_total / 1000.0) / (1.0 - perdas_media_cte / 100.0)
 r2_sp = r2_score(y_B_demanda_real, y_dem_sem_perdas)
 mape_sp = mean_absolute_percentage_error(y_B_demanda_real, y_dem_sem_perdas) * 100
 delta_r2_sp = r2_sp - r2_base
 delta_mape_sp = mape_sp - mape_base
-print(f"  {'Idx_Perdas constante (SNIS)':<30} {r2_sp:>12.4f} {mape_sp:>13.2f}% {delta_r2_sp:>+10.4f} {delta_mape_sp:>+9.2f}pp {'ESSENCIAL' if delta_r2_sp < -0.01 else 'ÚTIL' if delta_r2_sp < 0 else 'DISPENSÁVEL':>20}")
+vered_sp = 'ESSENCIAL' if delta_r2_sp < -0.01 else 'UTIL' if delta_r2_sp < 0 else 'DISPENSAVEL'
+print(f"  {'Idx_Perdas constante (SNIS)':<30} {r2_sp:>12.4f} {mape_sp:>13.2f}% {delta_r2_sp:>+10.4f} {delta_mape_sp:>+9.2f}pp {vered_sp:>20}")
 
 
-# ==============================================================================
-# 7. GRÁFICOS COMPARATIVOS
-# ==============================================================================
+# 7. GRAFICOS COMPARATIVOS
 print("\n" + "=" * 85)
-print("  GERANDO GRÁFICOS COMPARATIVOS DO ESTUDO DE ABLAÇÃO")
+print("  GERANDO GRAFICOS COMPARATIVOS DO ESTUDO DE ABLACAO")
 print("=" * 85)
 
-cores_config = {'Config A\n(Sem SNIS)': '#e74c3c', 'Config B\n(Com SNIS)': '#2ecc71'}
-
-# --- Gráfico 1: Barras Comparativas de R² e MAPE ---
+# Grafico 1: Barras Comparativas de R2 e MAPE
 try:
     fig, axes = plt.subplots(1, 2, figsize=(16, 7))
-    fig.suptitle('Estudo de Ablação: Impacto dos Dados SNIS na Precisão dos Modelos\n'
-                 'Validação Cruzada Leave-One-Out — Caruaru/PE',
+    fig.suptitle('Estudo de Ablacao: Impacto dos Dados SNIS e Indicadores 2022-2026\n'
+                 'Validacao Cruzada Leave-One-Out - Caruaru/PE',
                  fontsize=13, fontweight='bold')
 
-    # Painel 1: R²
     ax1 = axes[0]
     x_pos = np.arange(len(nomes))
     largura = 0.35
     r2_A = [resultados_A[n]['R2'] for n in nomes]
     r2_B = [resultados_B[n]['R2'] for n in nomes]
-    bars_A = ax1.bar(x_pos - largura/2, r2_A, largura, color='#e74c3c', alpha=0.85, label='Config A (Sem SNIS)', edgecolor='white')
-    bars_B = ax1.bar(x_pos + largura/2, r2_B, largura, color='#2ecc71', alpha=0.85, label='Config B (Com SNIS)', edgecolor='white')
+    bars_A = ax1.bar(x_pos - largura / 2, r2_A, largura, color='#e74c3c', alpha=0.85,
+                     label='Config A (Sem SNIS)', edgecolor='white')
+    bars_B = ax1.bar(x_pos + largura / 2, r2_B, largura, color='#2ecc71', alpha=0.85,
+                     label='Config B (Com SNIS + 2022-2026)', edgecolor='white')
     ax1.set_xticks(x_pos)
     ax1.set_xticklabels(nomes, fontsize=10)
-    ax1.set_ylabel('R² (LOO-CV)', fontsize=11)
-    ax1.set_title('Coeficiente de Determinação (R²)\nMaior = Melhor', fontweight='bold')
+    ax1.set_ylabel('R2 (LOO-CV)', fontsize=11)
+    ax1.set_title('Coeficiente de Determinacao (R2)\nMaior = Melhor', fontweight='bold')
     ax1.legend(fontsize=9)
     ax1.grid(axis='y', alpha=0.3)
-    ax1.set_ylim(0, 1.0)
-    # Adicionar valores nas barras
+    ax1.set_ylim(min(min(r2_A), 0) - 0.1, 1.0)
     for bar in bars_A:
-        ax1.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.01,
+        ax1.text(bar.get_x() + bar.get_width() / 2., max(bar.get_height(), 0) + 0.01,
                  f'{bar.get_height():.3f}', ha='center', va='bottom', fontsize=8, color='#c0392b')
     for bar in bars_B:
-        ax1.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.01,
+        ax1.text(bar.get_x() + bar.get_width() / 2., bar.get_height() + 0.01,
                  f'{bar.get_height():.3f}', ha='center', va='bottom', fontsize=8, color='#27ae60')
 
-    # Painel 2: MAPE
     ax2 = axes[1]
     mape_A = [resultados_A[n]['MAPE_pct'] for n in nomes]
     mape_B = [resultados_B[n]['MAPE_pct'] for n in nomes]
-    bars_A2 = ax2.bar(x_pos - largura/2, mape_A, largura, color='#e74c3c', alpha=0.85, label='Config A (Sem SNIS)', edgecolor='white')
-    bars_B2 = ax2.bar(x_pos + largura/2, mape_B, largura, color='#2ecc71', alpha=0.85, label='Config B (Com SNIS)', edgecolor='white')
+    bars_A2 = ax2.bar(x_pos - largura / 2, mape_A, largura, color='#e74c3c', alpha=0.85,
+                      label='Config A (Sem SNIS)', edgecolor='white')
+    bars_B2 = ax2.bar(x_pos + largura / 2, mape_B, largura, color='#2ecc71', alpha=0.85,
+                      label='Config B (Com SNIS + 2022-2026)', edgecolor='white')
     ax2.set_xticks(x_pos)
     ax2.set_xticklabels(nomes, fontsize=10)
-    ax2.set_ylabel('MAPE (%) — LOO-CV', fontsize=11)
-    ax2.set_title('Erro Percentual Absoluto Médio (MAPE)\nMenor = Melhor', fontweight='bold')
+    ax2.set_ylabel('MAPE (%) - LOO-CV', fontsize=11)
+    ax2.set_title('Erro Percentual Absoluto Medio (MAPE)\nMenor = Melhor', fontweight='bold')
     ax2.legend(fontsize=9)
     ax2.grid(axis='y', alpha=0.3)
     for bar in bars_A2:
-        ax2.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.3,
+        ax2.text(bar.get_x() + bar.get_width() / 2., bar.get_height() + 0.3,
                  f'{bar.get_height():.1f}%', ha='center', va='bottom', fontsize=8, color='#c0392b')
     for bar in bars_B2:
-        ax2.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.3,
+        ax2.text(bar.get_x() + bar.get_width() / 2., bar.get_height() + 0.3,
                  f'{bar.get_height():.1f}%', ha='center', va='bottom', fontsize=8, color='#27ae60')
 
     plt.tight_layout()
     cam_g1 = os.path.join(pasta_graficos, 'Ablacao_SNIS_R2_vs_MAPE.png')
     plt.savefig(cam_g1, dpi=200, bbox_inches='tight')
     plt.close()
-    print(f"  [OK] Gráfico Barras R² vs MAPE salvo: {cam_g1}")
+    print(f"  [OK] Grafico Barras R2 vs MAPE salvo: {cam_g1}")
 except Exception as e:
-    print(f"  [AVISO] Gráfico 1: {e}")
+    print(f"  [AVISO] Grafico 1: {e}")
 
-# --- Gráfico 2: Scatter Obs vs Pred lado a lado ---
+# Grafico 2: Scatter Observado vs Predito lado a lado
 try:
-    fig, axes = plt.subplots(2, len(nomes), figsize=(5*len(nomes), 10))
-    fig.suptitle('Dispersão Observado vs Predito — Config A (Sem SNIS) vs Config B (Com SNIS)\n'
-                 'Validação Cruzada Leave-One-Out — Caruaru/PE',
+    fig, axes = plt.subplots(2, len(nomes), figsize=(5 * len(nomes), 10))
+    fig.suptitle('Dispersao Observado vs Predito - Config A (Sem SNIS) vs Config B (Com SNIS + 2022-2026)\n'
+                 'Validacao Cruzada Leave-One-Out - Caruaru/PE',
                  fontsize=13, fontweight='bold')
 
     for idx, nome in enumerate(nomes):
-        # Config A
         ax_a = axes[0, idx]
         pipe_A_sc = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()[nome])])
         y_pred_A_sc = cross_val_predict(pipe_A_sc, X_A_clean, y_A_clean, cv=LeaveOneOut())
         ax_a.scatter(y_A_clean, y_pred_A_sc, c='#e74c3c', s=50, alpha=0.8, edgecolors='white')
-        lim = [min(y_A_clean.min(), y_pred_A_sc.min())*0.9, max(y_A_clean.max(), y_pred_A_sc.max())*1.1]
+        lim = [min(y_A_clean.min(), y_pred_A_sc.min()) * 0.9, max(y_A_clean.max(), y_pred_A_sc.max()) * 1.1]
         ax_a.plot(lim, lim, 'k--', alpha=0.5)
-        ax_a.set_title(f'{nome} — Sem SNIS\nR²={resultados_A[nome]["R2"]:.4f}', fontweight='bold', fontsize=9)
-        ax_a.set_xlabel('Observado (×1.000 m³)')
-        ax_a.set_ylabel('Predito (×1.000 m³)')
+        ax_a.set_title(f'{nome} - Sem SNIS\nR2={resultados_A[nome]["R2"]:.4f}', fontweight='bold', fontsize=9)
+        ax_a.set_xlabel('Observado (x1.000 m3)')
+        ax_a.set_ylabel('Predito (x1.000 m3)')
         ax_a.grid(True, alpha=0.3)
 
-        # Config B
         ax_b = axes[1, idx]
         pipe_B_sc = Pipeline([('scaler', StandardScaler()), ('model', instanciar_modelos()[nome])])
         y_pc_pred_sc = cross_val_predict(pipe_B_sc, X_B, y_B_pc, cv=LeaveOneOut())
         y_dem_pred_sc = (y_pc_pred_sc * pop_total / 1000.0) / (1.0 - perdas_pct / 100.0)
         ax_b.scatter(y_B_demanda_real, y_dem_pred_sc, c='#2ecc71', s=50, alpha=0.8, edgecolors='white')
-        lim_b = [min(y_B_demanda_real.min(), y_dem_pred_sc.min())*0.9, max(y_B_demanda_real.max(), y_dem_pred_sc.max())*1.1]
+        lim_b = [min(y_B_demanda_real.min(), y_dem_pred_sc.min()) * 0.9, max(y_B_demanda_real.max(), y_dem_pred_sc.max()) * 1.1]
         ax_b.plot(lim_b, lim_b, 'k--', alpha=0.5)
-        ax_b.set_title(f'{nome} — Com SNIS\nR²={resultados_B[nome]["R2"]:.4f}', fontweight='bold', fontsize=9)
-        ax_b.set_xlabel('Observado (×1.000 m³)')
-        ax_b.set_ylabel('Predito (×1.000 m³)')
+        ax_b.set_title(f'{nome} - Com SNIS + 22-26\nR2={resultados_B[nome]["R2"]:.4f}', fontweight='bold', fontsize=9)
+        ax_b.set_xlabel('Observado (x1.000 m3)')
+        ax_b.set_ylabel('Predito (x1.000 m3)')
         ax_b.grid(True, alpha=0.3)
 
     plt.tight_layout()
     cam_g2 = os.path.join(pasta_graficos, 'Ablacao_SNIS_Scatter_Comparativo.png')
     plt.savefig(cam_g2, dpi=180, bbox_inches='tight')
     plt.close()
-    print(f"  [OK] Gráfico Scatter Comparativo salvo: {cam_g2}")
+    print(f"  [OK] Grafico Scatter Comparativo salvo: {cam_g2}")
 except Exception as e:
-    print(f"  [AVISO] Gráfico 2: {e}")
+    print(f"  [AVISO] Grafico 2: {e}")
 
-# --- Gráfico 3: Importância das Features ---
+# Grafico 3: Importancia das Features
 try:
     fig, ax = plt.subplots(figsize=(10, 5))
     df_imp = pd.DataFrame(importancias).sort_values('Importancia_Media', ascending=True)
     cores_feat = ['#2ecc71' if f in snis_features else '#3498db' for f in df_imp['Feature']]
     ax.barh(df_imp['Feature'], df_imp['Importancia_Media'], xerr=df_imp['Importancia_Std'],
             color=cores_feat, edgecolor='white', alpha=0.85)
-    ax.set_xlabel('Importância por Permutação (ΔR²)', fontsize=11)
-    ax.set_title(f'Importância das Features (Permutation Importance)\n'
-                 f'Modelo: {melhor_modelo_nome} — Config B (Com SNIS)',
+    ax.set_xlabel('Importancia por Permutacao (Delta R2)', fontsize=11)
+    ax.set_title(f'Importancia das Features (Permutation Importance)\n'
+                 f'Modelo: {melhor_modelo_nome} - Config B (Com SNIS + 2022-2026)',
                  fontweight='bold', fontsize=12)
     ax.grid(axis='x', alpha=0.3)
 
-    # Legenda manual
-    from matplotlib.patches import Patch
     legend_elements = [
-        Patch(facecolor='#2ecc71', label='Feature do SNIS'),
+        Patch(facecolor='#2ecc71', label='Feature do SNIS/Operacional'),
         Patch(facecolor='#3498db', label='Feature do Dataset base'),
     ]
     ax.legend(handles=legend_elements, loc='lower right', fontsize=9)
@@ -602,52 +590,47 @@ try:
     cam_g3 = os.path.join(pasta_graficos, 'Ablacao_SNIS_Feature_Importance.png')
     plt.savefig(cam_g3, dpi=180, bbox_inches='tight')
     plt.close()
-    print(f"  [OK] Gráfico Importância de Features salvo: {cam_g3}")
+    print(f"  [OK] Grafico Importancia de Features salvo: {cam_g3}")
 except Exception as e:
-    print(f"  [AVISO] Gráfico 3: {e}")
+    print(f"  [AVISO] Grafico 3: {e}")
 
-# --- Gráfico 4: Heatmap Delta (Melhoria Config B sobre Config A) ---
+# Grafico 4: Heatmap Delta (Melhoria Config B sobre Config A)
 try:
     fig, ax = plt.subplots(figsize=(10, 5))
     metricas_sel = ['R2', 'MAE', 'RMSE', 'MAPE_pct', 'MedAE', 'EV']
-    labels_sel = ['R²', 'MAE', 'RMSE', 'MAPE (%)', 'MedAE', 'EV']
+    labels_sel = ['R2', 'MAE', 'RMSE', 'MAPE (%)', 'MedAE', 'EV']
 
-    # Para R² e EV: maior é melhor -> delta positivo = B melhor
-    # Para MAE, RMSE, MAPE, MedAE: menor é melhor -> delta negativo = B melhor
-    # Vamos normalizar: sempre "positivo = B melhor"
     delta_data = []
     for nome in nomes:
         row = []
-        for met, lab in zip(metricas_sel, labels_sel):
+        for met in metricas_sel:
             va = resultados_A[nome][met]
             vb = resultados_B[nome][met]
             if met in ['R2', 'EV']:
-                row.append(vb - va)  # positivo = B melhor
+                row.append(vb - va)
             else:
-                row.append(va - vb)  # positivo = B melhor (redução de erro)
+                row.append(va - vb)
         delta_data.append(row)
 
     df_delta = pd.DataFrame(delta_data, index=nomes, columns=labels_sel)
     sns.heatmap(df_delta, annot=True, fmt='.3f', cmap='RdYlGn', center=0,
                 linewidths=0.5, ax=ax, cbar_kws={'label': 'Melhoria (positivo = Config B melhor)'})
-    ax.set_title('Heatmap de Melhoria: Config B (Com SNIS) sobre Config A (Sem SNIS)\n'
-                 'Valores positivos indicam que a inclusão dos dados SNIS melhorou o desempenho',
+    ax.set_title('Heatmap de Melhoria: Config B (Com SNIS + 2022-2026) sobre Config A (Sem SNIS)\n'
+                 'Valores positivos indicam melhoria de desempenho',
                  fontweight='bold', fontsize=11)
     ax.set_ylabel('Modelo')
     plt.tight_layout()
     cam_g4 = os.path.join(pasta_graficos, 'Ablacao_SNIS_Heatmap_Delta.png')
     plt.savefig(cam_g4, dpi=180, bbox_inches='tight')
     plt.close()
-    print(f"  [OK] Gráfico Heatmap Delta salvo: {cam_g4}")
+    print(f"  [OK] Grafico Heatmap Delta salvo: {cam_g4}")
 except Exception as e:
-    print(f"  [AVISO] Gráfico 4: {e}")
+    print(f"  [AVISO] Grafico 4: {e}")
 
 
-# ==============================================================================
-# 8. EXPORTAÇÃO DOS RESULTADOS EM CSV
-# ==============================================================================
+# 8. EXPORTACAO DOS RESULTADOS EM CSV
 print("\n" + "=" * 85)
-print("  EXPORTAÇÃO DOS RESULTADOS DA ABLAÇÃO")
+print("  EXPORTACAO DOS RESULTADOS DA ABLACAO")
 print("=" * 85)
 
 linhas_csv = []
@@ -669,7 +652,7 @@ for nome in nomes:
     })
     linhas_csv.append({
         'Modelo': nome,
-        'Configuracao': 'B (Com SNIS)',
+        'Configuracao': 'B (Com SNIS + 2022-2026)',
         'Target': 'Consumo_pc -> Demanda (via Perdas SNIS)',
         'Features': ', '.join(features_B),
         'R2': round(rB['R2'], 4),
@@ -684,14 +667,12 @@ for nome in nomes:
 df_ablacao = pd.DataFrame(linhas_csv)
 caminho_csv_ablacao = os.path.join(pasta_csv, 'Estudo_Ablacao_SNIS.csv')
 df_ablacao.to_csv(caminho_csv_ablacao, index=False, encoding='utf-8-sig')
-print(f"  [OK] CSV Resultados da Ablação: {caminho_csv_ablacao}")
+print(f"  [OK] CSV Resultados da Ablacao: {caminho_csv_ablacao}")
 
 
-# ==============================================================================
-# 9. SÍNTESE FINAL DO ESTUDO
-# ==============================================================================
+# 9. SINTESE FINAL DO ESTUDO
 print("\n" + "=" * 85)
-print("  SÍNTESE FINAL DO ESTUDO DE ABLAÇÃO")
+print("  SINTESE FINAL DO ESTUDO DE ABLACAO")
 print("=" * 85)
 
 r2_media_A = np.mean([resultados_A[n]['R2'] for n in nomes])
@@ -702,35 +683,27 @@ mape_media_B = np.mean([resultados_B[n]['MAPE_pct'] for n in nomes])
 n_modelos_r2_melhor_B = sum(1 for n in nomes if resultados_B[n]['R2'] > resultados_A[n]['R2'])
 n_modelos_mape_melhor_B = sum(1 for n in nomes if resultados_B[n]['MAPE_pct'] < resultados_A[n]['MAPE_pct'])
 
-print(f"\n  R² médio Config A (Sem SNIS): {r2_media_A:.4f}")
-print(f"  R² médio Config B (Com SNIS): {r2_media_B:.4f}")
-print(f"  Diferença média de R²: {r2_media_B - r2_media_A:+.4f}")
-print(f"\n  MAPE médio Config A (Sem SNIS): {mape_media_A:.2f}%")
-print(f"  MAPE médio Config B (Com SNIS): {mape_media_B:.2f}%")
-print(f"  Diferença média de MAPE: {mape_media_A - mape_media_B:+.2f} pontos percentuais")
-print(f"\n  Modelos com R² melhor na Config B: {n_modelos_r2_melhor_B}/{len(nomes)}")
+print(f"\n  R2 medio Config A (Sem SNIS): {r2_media_A:.4f}")
+print(f"  R2 medio Config B (Com SNIS + 2022-2026): {r2_media_B:.4f}")
+print(f"  Diferenca media de R2: {r2_media_B - r2_media_A:+.4f}")
+print(f"\n  MAPE medio Config A (Sem SNIS): {mape_media_A:.2f}%")
+print(f"  MAPE medio Config B (Com SNIS + 2022-2026): {mape_media_B:.2f}%")
+print(f"  Diferenca media de MAPE: {mape_media_A - mape_media_B:+.2f} pontos percentuais")
+print(f"\n  Modelos com R2 melhor na Config B: {n_modelos_r2_melhor_B}/{len(nomes)}")
 print(f"  Modelos com MAPE melhor na Config B: {n_modelos_mape_melhor_B}/{len(nomes)}")
 
 if r2_media_B > r2_media_A and mape_media_B < mape_media_A:
-    print(f"\n  ✅ CONCLUSÃO: A inclusão dos dados do SNIS (Consolidado_Limpo_Caruaru.csv)")
-    print(f"     MELHOROU a precisão dos modelos de forma consistente.")
-    print(f"     A melhoria no R² médio foi de {(r2_media_B - r2_media_A)*100:.2f} pontos percentuais.")
-    print(f"     O MAPE médio foi reduzido em {mape_media_A - mape_media_B:.2f} pontos percentuais.")
+    print("\n  CONCLUSAO: A inclusao dos dados do SNIS e dos novos indicadores (2022-2026)")
+    print("  MELHOROU a precisao dos modelos de forma consistente.")
+    print(f"  A melhoria no R2 medio foi de {(r2_media_B - r2_media_A)*100:.2f} pontos percentuais.")
+    print(f"  O MAPE medio foi reduzido em {mape_media_A - mape_media_B:.2f} pontos percentuais.")
 elif r2_media_B > r2_media_A:
-    print(f"\n  ⚠️  CONCLUSÃO: A inclusão dos dados do SNIS melhorou o R² médio")
-    print(f"     mas o impacto no MAPE foi misto.")
+    print("\n  CONCLUSAO: A inclusao dos dados melhorou o R2 medio, com impacto misto no MAPE.")
 elif mape_media_B < mape_media_A:
-    print(f"\n  ⚠️  CONCLUSÃO: A inclusão dos dados do SNIS reduziu o MAPE médio")
-    print(f"     mas o impacto no R² foi misto.")
+    print("\n  CONCLUSAO: A inclusao dos dados reduziu o MAPE medio, com impacto misto no R2.")
 else:
-    print(f"\n  ⚠️  CONCLUSÃO: Os resultados são mistos. A inclusão dos dados do SNIS")
-    print(f"     não mostrou melhoria consistente em todos os critérios.")
-
-print(f"\n  NOTA: A principal contribuição do SNIS ao modelo não é apenas nas features diretas,")
-print(f"  mas especialmente na variável Idx_Perdas (IN049), que permite calcular a Demanda")
-print(f"  Hídrica Bruta real = Consumo / (1 - Perdas/100), informação indisponível no")
-print(f"  Dataset original (que contém apenas Vol_produzido como proxy).")
+    print("\n  CONCLUSAO: Os resultados sao mistos entre os criterios avaliados.")
 
 print("\n" + "=" * 85)
-print("  ESTUDO DE ABLAÇÃO CONCLUÍDO COM SUCESSO!")
+print("  ESTUDO DE ABLACAO CONCLUIDO COM SUCESSO!")
 print("=" * 85)
